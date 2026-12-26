@@ -6,205 +6,612 @@
 
     <groupId>io.github.eylexlive</groupId>
     <artifactId>Discord2FA</artifactId>
-    <version>3.5</version>
-    <description>2FA plugin with Discord.</description>
+    <version>4.0.0-SNAPSHOT</version>
+    <name>Discord2FA</name>
+    <description>Two-factor authentication for Minecraft servers with Discord.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Single source of the Java release: the compiler plugin reads this property (A1.2 retargets it to 8). -->
+        <maven.compiler.release>8</maven.compiler.release>
+        <shade.base>io.github.eylexlive.discord2fa.libs</shade.base>
+        <jda.version>6.7.0</jda.version>
+        <!-- Floodgate API (hardening, A3.5): timestamped snapshot of 2.2.4-SNAPSHOT, resolved 22 Nov 2026. -->
+        <floodgate.api.version>2.2.4-20250930.181800-5</floodgate.api.version>
+        <!-- Compile baseline (spec A1.2): the oldest supported API, so a newer API fails compilation. -->
+        <spigot.baseline>1.8.8-R0.1-SNAPSHOT</spigot.baseline>
+        <!-- The BungeeCord chat build that matches the 1.8.8 API (hub.spigotmc.org groups/public, 21 Feb 2016).
+             codemc-repo serves a 2026 rebuild under the same 1.8-SNAPSHOT version; it is not used. -->
+        <bungeecord.chat.baseline>1.8-20160221.214602-128</bungeecord.chat.baseline>
+        <!-- Version matrix (spec A1.4). Latest 1.21.x / 26.x: see tools/check-api-matrix.sh (it compares these pins
+             with the repository's maven-metadata). Each version lists the bungeecord-chat, snakeyaml and guava
+             versions its own spigot-api pom declares (1.21+: bungeecord-serializer, which brings bungeecord-chat and
+             bungeecord-dialog of the same version); ApiMatrixCheck fails if a pin drifts from that pom. -->
+        <matrix.1>1.8.8-R0.1-SNAPSHOT</matrix.1>
+        <matrix.1.chat>1.8-20160221.214602-128</matrix.1.chat>
+        <matrix.1.snakeyaml>1.15</matrix.1.snakeyaml>
+        <matrix.1.guava>17.0</matrix.1.guava>
+        <matrix.2>1.12.2-R0.1-SNAPSHOT</matrix.2>
+        <matrix.2.chat>1.12-20180712.114550-97</matrix.2.chat>
+        <matrix.2.snakeyaml>1.19</matrix.2.snakeyaml>
+        <matrix.2.guava>21.0</matrix.2.guava>
+        <matrix.3>1.16.5-R0.1-SNAPSHOT</matrix.3>
+        <matrix.3.chat>1.16-R0.4</matrix.3.chat>
+        <matrix.3.snakeyaml>1.27</matrix.3.snakeyaml>
+        <matrix.3.guava>21.0</matrix.3.guava>
+        <matrix.4>1.20.4-R0.1-SNAPSHOT</matrix.4>
+        <matrix.4.chat>1.20-R0.2</matrix.4.chat>
+        <matrix.4.snakeyaml>2.2</matrix.4.snakeyaml>
+        <matrix.4.guava>32.1.2-jre</matrix.4.guava>
+        <matrix.5>1.21.11-R0.2-SNAPSHOT</matrix.5>
+        <matrix.5.chat>1.21-R0.4</matrix.5.chat>
+        <matrix.5.snakeyaml>2.2</matrix.5.snakeyaml>
+        <matrix.5.guava>33.5.0-jre</matrix.5.guava>
+        <matrix.6>26.3-R0.1-SNAPSHOT</matrix.6>
+        <matrix.6.chat>1.21-R0.4</matrix.6.chat>
+        <matrix.6.snakeyaml>2.7</matrix.6.snakeyaml>
+        <matrix.6.guava>33.6.0-jre</matrix.6.guava>
+        <matrix.dir>${project.build.directory}/api-matrix</matrix.dir>
+        <junit.version>5.10.2</junit.version>
     </properties>
 
+    <!-- Central first, so the JDA/Hikari/bStats tree is not probed on three third-party hosts. Each third-party
+         repository only serves what we need from it: spigot-api and AuthMe are snapshots, DiscordSRV a release. -->
     <repositories>
         <repository>
-            <id>jcenter</id>
-            <name>jcenter-bintray</name>
-            <url>https://jcenter.bintray.com</url>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
         </repository>
-
         <repository>
             <id>spigot-repo</id>
             <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
         </repository>
-
-        <repository>
-            <id>lenis0012-repo</id>
-            <url>https://dl.bintray.com/lenis0012/maven-releases/</url>
-        </repository>
-
         <repository>
             <id>codemc-repo</id>
             <url>https://repo.codemc.org/repository/maven-public/</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
         </repository>
-
+        <!-- Spigot's public group: the BungeeCord chat snapshots that match the old APIs (only pinned, timestamped
+             versions are taken from here). -->
+        <repository>
+            <id>spigot-public</id>
+            <url>https://hub.spigotmc.org/nexus/content/groups/public/</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
+        </repository>
+        <!-- GeyserMC: only the Floodgate API (hardening, spec A3.5), pinned to a timestamped snapshot. -->
+        <repository>
+            <id>opencollab</id>
+            <url>https://repo.opencollab.dev/main/</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
+        </repository>
+        <repository>
+            <id>scarsz-repo</id>
+            <url>https://nexus.scarsz.me/content/groups/public/</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
     </repositories>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>net.md-5</groupId>
+                <artifactId>bungeecord-chat</artifactId>
+                <version>${bungeecord.chat.baseline}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
+        <!-- Server API (provided by the server at runtime). Baseline 1.8.8 (spec A1.2); everything newer goes
+             through io.github.eylexlive.discord2fa.compat. -->
+        <dependency>
+            <groupId>org.spigotmc</groupId>
+            <artifactId>spigot-api</artifactId>
+            <version>${spigot.baseline}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Discord (shaded and relocated) -->
         <dependency>
             <groupId>net.dv8tion</groupId>
             <artifactId>JDA</artifactId>
-            <version>4.2.0_223</version>
+            <version>${jda.version}</version>
             <exclusions>
                 <exclusion>
                     <groupId>club.minnced</groupId>
                     <artifactId>opus-java</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>com.google.crypto.tink</groupId>
+                    <artifactId>tink</artifactId>
+                </exclusion>
             </exclusions>
-            <scope>compile</scope>
         </dependency>
 
+        <!-- SLF4J provider for JDA's and HikariCP's slf4j-api 2.0.19 (same version as JDA's), shaded and
+             relocated: routes their logs to java.util.logging (the server log). JDA additionally needs
+             JDALogger.setFallbackLoggerEnabled(false) before its first use, see JdaGateway / F.md section 5. -->
         <dependency>
-            <groupId>org.spigotmc</groupId>
-            <artifactId>spigot-api</artifactId>
-            <version>1.15.2-R0.1-SNAPSHOT</version>
-            <scope>provided</scope>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>2.0.19</version>
         </dependency>
 
+        <!-- MySQL pool (shaded and relocated). 4.0.3 is the last Java 8 line (spec A1.2). -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>4.0.3</version>
+        </dependency>
+
+        <!-- Metrics (shaded and relocated) -->
+        <dependency>
+            <groupId>org.bstats</groupId>
+            <artifactId>bstats-bukkit</artifactId>
+            <version>3.1.0</version>
+        </dependency>
+
+        <!-- Optional login / link plugins (provided, never shaded) -->
         <dependency>
             <groupId>fr.xephi</groupId>
             <artifactId>authme</artifactId>
             <version>5.6.0-SNAPSHOT</version>
             <scope>provided</scope>
+            <optional>true</optional>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
-
         <dependency>
-            <groupId>com.lenis0012.bukkit</groupId>
-            <artifactId>loginsecurity</artifactId>
-            <version>3.0.3-SNAPSHOT</version>
+            <groupId>com.discordsrv</groupId>
+            <artifactId>discordsrv</artifactId>
+            <version>1.29.0</version>
             <scope>provided</scope>
+            <optional>true</optional>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
+        <!-- Floodgate API for the Bedrock policy (spec A3.5): provided, only used by hook/FloodgateApiAccess, which
+             is loaded only when the floodgate plugin is enabled. Java 8 bytecode (major 52, javap). -->
         <dependency>
-            <groupId>com.googlecode.json-simple</groupId>
-            <artifactId>json-simple</artifactId>
-            <version>1.1</version>
+            <groupId>org.geysermc.floodgate</groupId>
+            <artifactId>api</artifactId>
+            <version>${floodgate.api.version}</version>
             <scope>provided</scope>
+            <optional>true</optional>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
+        <!-- Tests -->
         <dependency>
-            <groupId>com.zaxxer</groupId>
-            <artifactId>HikariCP</artifactId>
-            <version>3.4.5</version>
-            <scope>compile</scope>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
         </dependency>
-
+        <!-- Mocks of Bukkit interfaces (Player, Server) for flow tests of other packages -->
         <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-simple</artifactId>
-            <version>1.6.4</version>
-            <scope>compile</scope>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <version>5.11.0</version>
+            <scope>test</scope>
         </dependency>
-
     </dependencies>
 
     <build>
-        <finalName>${project.name} v${project.version}</finalName>
-        <defaultGoal>clean install</defaultGoal>
-        <sourceDirectory>src/main/java</sourceDirectory>
+        <finalName>${project.name}-${project.version}</finalName>
 
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
+                <includes>
+                    <include>plugin.yml</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>plugin.yml</exclude>
+                </excludes>
             </resource>
         </resources>
 
         <plugins>
             <plugin>
-                <version>3.8.1</version>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>3.2.0</version>
+            </plugin>
+
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
                 <configuration>
-                    <source>1.8</source>
-                    <target>1.8</target>
+                    <release>${maven.compiler.release}</release>
                     <encoding>UTF-8</encoding>
                 </configuration>
             </plugin>
 
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.2.1</version>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
                 <configuration>
-                    <relocations>
-                        <relocation>
-                            <pattern>net.dv8tion.jda</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.jda</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>com.fasterxml.jackson</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.jackson</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>com.iwebpp.crypto</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.crypto</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>com.neovisionaries.ws</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.ws</shadedPattern>
-                        </relocation>
-                        
-                        <relocation>
-                            <pattern>org.apache.commons.collections4</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.collections4</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>okhttp3</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.okhttp3</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>okio</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.okio</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>gnu.trove</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.trove</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>org.jetbrains.annotations</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.annotations.jetbrains</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>javax.annotation</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.annotations.javax</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>org.slf4j</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.slf4j</shadedPattern>
-                        </relocation>
-
-                        <relocation>
-                            <pattern>com.zaxxer.hikari</pattern>
-                            <shadedPattern>io.github.eylexlive.discord2fa.depend.hikari</shadedPattern>
-                        </relocation>
-
-                    </relocations>
-
-                    <minimizeJar>true</minimizeJar>
-
-                    <filters>
-                        <filter>
-                            <artifact>com.fasterxml.jackson.core:jackson-databind</artifact>
-                            <includes>
-                                <include>**</include>
-                            </includes>
-                        </filter>
-                    </filters>
+                    <encoding>UTF-8</encoding>
                 </configuration>
+            </plugin>
 
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.1</version>
+            </plugin>
+
+            <!-- Version matrix (spec A1.4): the real API jars of every matrix version, for ApiMatrixCheck. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>api-matrix-jars</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <useBaseVersion>false</useBaseVersion>
+                            <overWriteSnapshots>true</overWriteSnapshots>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.spigotmc</groupId>
+                                    <artifactId>spigot-api</artifactId>
+                                    <version>${matrix.1}</version>
+                                    <outputDirectory>${matrix.dir}/1.8.8</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-chat</artifactId>
+                                    <version>${matrix.1.chat}</version>
+                                    <outputDirectory>${matrix.dir}/1.8.8</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.yaml</groupId>
+                                    <artifactId>snakeyaml</artifactId>
+                                    <version>${matrix.1.snakeyaml}</version>
+                                    <outputDirectory>${matrix.dir}/1.8.8</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.google.guava</groupId>
+                                    <artifactId>guava</artifactId>
+                                    <version>${matrix.1.guava}</version>
+                                    <outputDirectory>${matrix.dir}/1.8.8</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.spigotmc</groupId>
+                                    <artifactId>spigot-api</artifactId>
+                                    <version>${matrix.2}</version>
+                                    <outputDirectory>${matrix.dir}/1.12.2</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-chat</artifactId>
+                                    <version>${matrix.2.chat}</version>
+                                    <outputDirectory>${matrix.dir}/1.12.2</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.yaml</groupId>
+                                    <artifactId>snakeyaml</artifactId>
+                                    <version>${matrix.2.snakeyaml}</version>
+                                    <outputDirectory>${matrix.dir}/1.12.2</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.google.guava</groupId>
+                                    <artifactId>guava</artifactId>
+                                    <version>${matrix.2.guava}</version>
+                                    <outputDirectory>${matrix.dir}/1.12.2</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.spigotmc</groupId>
+                                    <artifactId>spigot-api</artifactId>
+                                    <version>${matrix.3}</version>
+                                    <outputDirectory>${matrix.dir}/1.16.5</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-chat</artifactId>
+                                    <version>${matrix.3.chat}</version>
+                                    <outputDirectory>${matrix.dir}/1.16.5</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.yaml</groupId>
+                                    <artifactId>snakeyaml</artifactId>
+                                    <version>${matrix.3.snakeyaml}</version>
+                                    <outputDirectory>${matrix.dir}/1.16.5</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.google.guava</groupId>
+                                    <artifactId>guava</artifactId>
+                                    <version>${matrix.3.guava}</version>
+                                    <outputDirectory>${matrix.dir}/1.16.5</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.spigotmc</groupId>
+                                    <artifactId>spigot-api</artifactId>
+                                    <version>${matrix.4}</version>
+                                    <outputDirectory>${matrix.dir}/1.20.4</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-chat</artifactId>
+                                    <version>${matrix.4.chat}</version>
+                                    <outputDirectory>${matrix.dir}/1.20.4</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.yaml</groupId>
+                                    <artifactId>snakeyaml</artifactId>
+                                    <version>${matrix.4.snakeyaml}</version>
+                                    <outputDirectory>${matrix.dir}/1.20.4</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.google.guava</groupId>
+                                    <artifactId>guava</artifactId>
+                                    <version>${matrix.4.guava}</version>
+                                    <outputDirectory>${matrix.dir}/1.20.4</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.spigotmc</groupId>
+                                    <artifactId>spigot-api</artifactId>
+                                    <version>${matrix.5}</version>
+                                    <outputDirectory>${matrix.dir}/1.21.11</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-chat</artifactId>
+                                    <version>${matrix.5.chat}</version>
+                                    <outputDirectory>${matrix.dir}/1.21.11</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.yaml</groupId>
+                                    <artifactId>snakeyaml</artifactId>
+                                    <version>${matrix.5.snakeyaml}</version>
+                                    <outputDirectory>${matrix.dir}/1.21.11</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.google.guava</groupId>
+                                    <artifactId>guava</artifactId>
+                                    <version>${matrix.5.guava}</version>
+                                    <outputDirectory>${matrix.dir}/1.21.11</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-serializer</artifactId>
+                                    <version>${matrix.5.chat}</version>
+                                    <outputDirectory>${matrix.dir}/1.21.11</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-dialog</artifactId>
+                                    <version>${matrix.5.chat}</version>
+                                    <outputDirectory>${matrix.dir}/1.21.11</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.spigotmc</groupId>
+                                    <artifactId>spigot-api</artifactId>
+                                    <version>${matrix.6}</version>
+                                    <outputDirectory>${matrix.dir}/26.3</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-chat</artifactId>
+                                    <version>${matrix.6.chat}</version>
+                                    <outputDirectory>${matrix.dir}/26.3</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.yaml</groupId>
+                                    <artifactId>snakeyaml</artifactId>
+                                    <version>${matrix.6.snakeyaml}</version>
+                                    <outputDirectory>${matrix.dir}/26.3</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.google.guava</groupId>
+                                    <artifactId>guava</artifactId>
+                                    <version>${matrix.6.guava}</version>
+                                    <outputDirectory>${matrix.dir}/26.3</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-serializer</artifactId>
+                                    <version>${matrix.6.chat}</version>
+                                    <outputDirectory>${matrix.dir}/26.3</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>net.md-5</groupId>
+                                    <artifactId>bungeecord-dialog</artifactId>
+                                    <version>${matrix.6.chat}</version>
+                                    <outputDirectory>${matrix.dir}/26.3</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>fr.xephi</groupId>
+                                    <artifactId>authme</artifactId>
+                                    <version>5.6.0-SNAPSHOT</version>
+                                    <outputDirectory>${matrix.dir}/hooks</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.discordsrv</groupId>
+                                    <artifactId>discordsrv</artifactId>
+                                    <version>1.29.0</version>
+                                    <outputDirectory>${matrix.dir}/hooks</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.geysermc.floodgate</groupId>
+                                    <artifactId>api</artifactId>
+                                    <version>${floodgate.api.version}</version>
+                                    <outputDirectory>${matrix.dir}/hooks</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.3</version>
                 <executions>
                     <execution>
                         <phase>package</phase>
                         <goals>
                             <goal>shade</goal>
                         </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/*.EC</exclude>
+                                        <!-- The plugin jar is not Multi-Release, so versioned classes are never
+                                             loaded; dropping them also removes unrelocated jackson copies. -->
+                                        <exclude>META-INF/versions/**</exclude>
+                                        <exclude>module-info.class</exclude>
+                                        <!-- Tooling metadata of JDA/okhttp/kotlin, unused at runtime. -->
+                                        <exclude>META-INF/rewrite/**</exclude>
+                                        <exclude>META-INF/native-image/**</exclude>
+                                        <exclude>META-INF/*.kotlin_module</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
+                            </transformers>
+                            <relocations>
+                                <relocation>
+                                    <pattern>net.dv8tion</pattern>
+                                    <shadedPattern>${shade.base}.net.dv8tion</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>okhttp3</pattern>
+                                    <shadedPattern>${shade.base}.okhttp3</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>okio</pattern>
+                                    <shadedPattern>${shade.base}.okio</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>kotlin</pattern>
+                                    <shadedPattern>${shade.base}.kotlin</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>com.fasterxml.jackson</pattern>
+                                    <shadedPattern>${shade.base}.jackson</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>com.neovisionaries.ws</pattern>
+                                    <shadedPattern>${shade.base}.ws</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.apache.commons.collections4</pattern>
+                                    <shadedPattern>${shade.base}.collections4</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>gnu.trove</pattern>
+                                    <shadedPattern>${shade.base}.trove</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>com.zaxxer.hikari</pattern>
+                                    <shadedPattern>${shade.base}.hikari</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.bstats</pattern>
+                                    <shadedPattern>${shade.base}.bstats</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.slf4j</pattern>
+                                    <shadedPattern>${shade.base}.slf4j</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.jetbrains.annotations</pattern>
+                                    <shadedPattern>${shade.base}.annotations.jetbrains</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.intellij.lang.annotations</pattern>
+                                    <shadedPattern>${shade.base}.annotations.intellij</shadedPattern>
+                                </relocation>
+                                <!-- Intentionally cosmetic: no javax.annotation classes are bundled (jsr305 is not a
+                                     dependency); this only keeps JDA's annotation references inside our namespace, so
+                                     they never resolve against a jsr305 copy on the server. -->
+                                <relocation>
+                                    <pattern>javax.annotation</pattern>
+                                    <shadedPattern>${shade.base}.annotations.javax</shadedPattern>
+                                </relocation>
+                            </relocations>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+                <executions>
+                    <execution>
+                        <id>build-checks</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+
+                        <configuration>
+                            <skip>false</skip>
+                            <skipTests>false</skipTests>
+                            <skipExec>false</skipExec>
+                            <testFailureIgnore>false</testFailureIgnore>
+                            <failIfNoTests>true</failIfNoTests>
+                            <test>**/buildcheck/*Check, **/buildcheck/PluginClassesTest</test>
+                            <reportNameSuffix>build-checks</reportNameSuffix>
+                            <systemPropertyVariables>
+                                <buildcheck.shadedJar>${project.build.directory}/${project.build.finalName}.jar</buildcheck.shadedJar>
+                                <buildcheck.matrixDir>${matrix.dir}</buildcheck.matrixDir>
+                                <buildcheck.outputDir>${project.build.directory}/build-checks</buildcheck.outputDir>
+                            </systemPropertyVariables>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

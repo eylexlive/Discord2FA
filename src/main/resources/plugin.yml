@@ -1,17 +1,40 @@
 name: Discord2FA
-version: ${project.version}
-author: EylexLive
+version: '${project.version}'
 main: io.github.eylexlive.discord2fa.Discord2FA
-description: ${project.description}
+api-version: '1.13'
+author: EylexLive
+website: https://www.spigotmc.org/resources/75451/
+description: '${project.description}'
 softdepend:
   - AuthMe
-  - LoginSecurity
+  - DiscordSRV
+  - floodgate
+  - ViaVersion
 
 commands:
   auth:
+    description: Verify your login with a Discord code or a backup code.
+    usage: /<command> <code>
     aliases:
       - dcauth
   discord2fa:
+    description: Enable Discord 2FA for your account and manage Discord2FA.
+    usage: /<command> [help [page]|enable|disable|backup [confirm]|status|add|remove|list|release|reload|info|untrust|setup] (also accepted - addToVerifyList, removeFromVerifyList, verifyList, generateBackupCodes, removeFromCheck, reloadConfig)
     aliases:
       - dc2fa
       - dca
+      - d2fa
+
+permissions:
+  discord2fa.admin:
+    description: Use the admin subcommands of /discord2fa (add, remove, list, backup <player>, release, reload, info, untrust, setup; the long v3 names are also accepted).
+    default: op
+  discord2fa.required:
+    description: The player must have Discord 2FA; without it they are held until it is enabled.
+    default: false
+  discord2fa.bypass:
+    description: The player is never challenged.
+    default: false
+  discord2fa.alwaysask:
+    description: The trusted-IP window never applies; every login is approved on Discord (give it to staff groups).
+    default: false

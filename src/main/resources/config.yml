@@ -16,12 +16,16 @@ bot-activity:
 
 auth-countdown: 60
 number-of-rights: 5
-rights-reached-console-command: 'tempban %player% 20m 2FA Failed'
+# Console command(s) when the rights are used up (a text or a list). %player% = the name: on a
+# server without online mode or AuthMe anyone can type wrong codes under a staff name, so a ban of %player%
+# punishes the account OWNER. Prefer %ip% (the IP that typed the codes; skipped if it is not public).
+# Example: 'tempbanip %ip% 20m 2FA Failed'
+rights-reached-console-command: ''
 check-for-updates: true
 generate-new-code-always: true
 auto-verification: true
 
-code-lenght: 6
+code-length: 6
 code-type: NUMERIC
 
 authme-support: true
@@ -37,8 +41,7 @@ logs:
   player-authenticated: '> `%player%''s` account was authenticated.'
   player-entered-wrong-code: '> `%player%` entered wrong code! Left rights: %left%'
   player-reached-limit: '> `%player%` reached the right limit!'
-  admin-ids:
-    - 324289979188510730
+  admin-ids: []
 
 canceled-events:
   command-use:
@@ -47,32 +50,26 @@ canceled-events:
       - auth
   item-drop:
     cancel: true
-    whitelisted-materials:
-      - STONE
+    whitelisted-materials: []
   block-break:
     cancel: true
-    whitelisted-blocks:
-      - STONE
+    whitelisted-blocks: []
   block-place:
     cancel: true
-    whitelisted-blocks:
-      - STONE
+    whitelisted-blocks: []
   chat-use:
     cancel: true
-    whitelisted-words:
-      - Hello
+    whitelisted-words: []
   inventory-click:
     cancel: true
-    whitelisted-materials:
-      - STONE
+    whitelisted-materials: []
   player-interact:
     cancel: true
     whitelisted-actions:
       - PHYSICAL
   inventory-open:
     cancel: true
-    whitelisted-inventory-types:
-      - ANVIL
+    whitelisted-inventory-types: []
 
 messages:
   auto-verify-success-message: '&8&l- &6Automatic verification successful!'
@@ -83,9 +80,9 @@ messages:
     format-1: ' %nl%
     &8&l- &f&lHEY! &6You must be authenticated to connect!
     %nl% %nl%
-    &8&l- &6We are sent a code, please check your discord direct messages!.
+    &8&l- &6We sent a code, please check your discord direct messages!
     %nl%
-    &8&l- &6If the code has not been sent,check your direct message settings and try again.
+    &8&l- &6If the code has not been sent, check your direct message settings and try again.
     %nl%
     &8&l- &6/auth <code> &6to authenticate yourself.
     %nl%
@@ -94,9 +91,9 @@ messages:
     format-2: ' %nl%
     &8&l- &f&lHEY! &6You must be authenticated to connect!
      %nl% %nl%
-    &8&l- &6We are sent a code, please check your discord direct messages!.
+    &8&l- &6We sent a code, please check your discord direct messages!
     %nl%
-    &8&l- &6If the code has not been sent,check your direct message settings and try again.
+    &8&l- &6If the code has not been sent, check your direct message settings and try again.
     %nl%
     &8&l- &6/auth <code> &6to authenticate yourself.
     %nl%
@@ -104,8 +101,8 @@ messages:
     %nl%'
   auth-command:
     help-message: '&8&l- &6/auth <code>'
-    already-verified-message: '&8&l- &6Your connect already verified!'
-    invalid-code-message: '&8&l- &6Invalid code,Left rights:&f %rights%'
+    already-verified-message: '&8&l- &6Your connection is already verified!'
+    invalid-code-message: '&8&l- &6Invalid code, Left rights:&f %rights%'
     auth-success-message: '&8&l- &6Successfully authenticated with your Discord account. Thanks for keeping your account secure.'
     backup-code-used: '&8&l- &6You have used a backup code!'
   discord2fa-command:
@@ -131,10 +128,18 @@ messages:
     &f/discord2fa generateBackupCodes <player>
     %nl%
     &f/discord2fa reloadConfig
+    %nl%
+    &f/discord2fa status
+    %nl%
+    &f/discord2fa info <player>
+    %nl%
+    &f/discord2fa untrust <player>
+    %nl%
+    &f/discord2fa setup
     %nl% %nl%
     &8&m--------------------'
     verifyList-message: ' &6&lVerify List&8: &f%list% '
-    player-auth-enter-discord: '&8&l- &6Please enter your Discord in the following format &fName#Discrimintator'
+    player-auth-enter-discord: '&8&l- &6Please enter your Discord in the following format &fName#Discriminator'
     player-auth-confirm-code-sent: '&8&l- &6Please check your Discord direct messages! (direct messages must be enabled!)'
     player-auth-timeout: '&8&l- &6Confirmation timeout.'
     player-auth-discord-acc-not-found: '&8&l- &6We cannot find such a Discord user.'
@@ -143,13 +148,583 @@ messages:
     player-auth-disabled: '&8&l- &62FA disabled!'
     player-auth-already-disabled: '&8&l- &62FA already disabled!'
     invalid-discord-id: '&8&l- &6Invalid Discord ID.'
-    backup-codes-generated: '&8&l- &6Backup codes was generated for &f%player%&6 Codes: &f%codes%'
+    backup-codes-generated: '&8&l- &6Backup codes were generated for &f%player%&6 Codes: &f%codes%'
     added-to-verifyList-message: '&8&l- &f%player% &6successfully added to verify list with discord id &f%id%.'
     removed-from-verifyList-message: '&8&l- &f%player% &6successfully removed from verify list with discord id &f%id%.'
     reload-success: '&aReload success!'
   event-messages:
-    command-use-message: '&8&l-&6 Please verify your login firstly for use a command!'
-    item-drop-message: '&8&l-&6 Please verify your login firstly for drop a item!'
-    block-break-message: '&8&l-&6 Please verify your login firstly for break a block!'
-    block-place-message: '&8&l-&6 Please verify your login firstly for place a block!'
-    chat-use-message: '&8&l-&6 Please verify your login firstly for use the chat!'
+    command-use-message: '&8&l-&6 Please verify your login first to use a command!'
+    item-drop-message: '&8&l-&6 Please verify your login first to drop an item!'
+    block-break-message: '&8&l-&6 Please verify your login first to break a block!'
+    block-place-message: '&8&l-&6 Please verify your login first to place a block!'
+    chat-use-message: '&8&l-&6 Please verify your login first to use the chat!'
+
+# ---------------------------------------------------------------------------
+#  Discord2FA 4: new settings and new messages.
+#  Everything above this block is the Discord2FA 3 layout: a config.yml from
+#  Discord2FA 3.5 works as it is. Keys that are missing from your file are
+#  added at its end on start-up; nothing else in the file is changed.
+#
+#  Discord2FA 3 keys, what changed:
+#  - code-length was spelt code-lenght in Discord2FA 3. Both are read; when
+#    both are present, code-length wins. Allowed: 4 - 10.
+#  - auth-countdown is limited to 10 - 600 seconds, number-of-rights to 1 - 20.
+#  - code-type ALPHANUMERIC / ALPHABETIC codes are upper case; /auth accepts
+#    them in upper or lower case.
+#  - generate-new-code-always: false keeps a code for at most
+#    attempt-window-minutes (Discord2FA 3 kept it until the player passed).
+#  - auto-verification: the trust lasts auto-verification-hours, belongs to
+#    one player and one IP, and is never given to local / private addresses
+#    (what a proxy or tunnel shows). Pressing Deny, disabling 2FA and
+#    /discord2fa untrust <player> remove it.
+#  - canceled-events.*.cancel: false is NOT honoured (security): a player who
+#    is waiting for verification can never move, chat, use commands, break,
+#    place, drop, click or open anything. The whitelisted-* lists still work,
+#    for players waiting for verification. /discord2fa can never be
+#    whitelisted for them.
+#  - logs.admin-ids: the example id of the Discord2FA 3 default file is
+#    ignored (it belongs to the original author, not to you).
+#  - loginsecurity-support is ignored (the LoginSecurity hook was removed).
+#  - rights-reached-console-command: %player% is the name that was typed,
+#    which on a server without online mode or AuthMe can be the account
+#    OWNER's name typed by a stranger: a ban of %player% then punishes the
+#    owner. %ip% (the IP that typed the wrong codes) is supported and is
+#    skipped when the address is not public. The console warns once when an
+#    entry uses %player%.
+#  - A timeout no longer costs a right (Discord2FA 3 took one and ran
+#    rights-reached-console-command at 0); only wrong codes do. %rights% in
+#    kick-message is the number of rights still left in that login.
+#  - Bedrock (Floodgate) players with 2FA are checked as before:
+#    bedrock-policy STAFF_ONLY only skips Bedrock players WITHOUT 2FA.
+#  - Backup codes are shown only in game, never in the console. v3 backup
+#    codes are imported (stored hashed); players should make new ones.
+#  The plugin must run where the real player IP is visible. Behind BungeeCord
+#  or Velocity it must run on EVERY backend server (see proxy-acknowledged).
+# ---------------------------------------------------------------------------
+#
+# Shown in the Discord login message.
+server-name: 'My Minecraft Server'
+
+# How the login is confirmed in Discord.
+# BUTTON: the bot sends Approve / Deny buttons.
+# CODE:   the bot sends the code (discord-message); the player types /auth <code>.
+# BOTH:   one message with the code and the buttons.
+verification-mode: BOTH
+
+# Wrong codes are remembered per player for this many minutes, so leaving and
+# joining again does not give new rights. While the rights are used up, codes
+# cannot be entered; the player can still pass with the Approve button or a
+# backup code.
+attempt-window-minutes: 30
+
+# Console commands run when the player presses Deny ("this is not me") in
+# Discord. %player% = the name, which is the OWNER's own account (do not ban
+# it here); %ip% = the IP address of the denied login. A command with %ip% is
+# skipped when the address is not a public IP.
+# Example (EssentialsX): - 'tempbanip %ip% 1h Login denied in Discord'
+denied-console-commands: []
+
+# Hours an IP stays trusted after a verification (auto-verification).
+auto-verification-hours: 24
+
+# What happens to a player with 2FA when the Discord bot is offline:
+# DENY:  they wait and can only pass with a backup code (/auth <backup code>).
+# ALLOW: they join without verification (Discord2FA 3 behaviour); logged.
+on-bot-unavailable: DENY
+
+# What happens when player data cannot be loaded while a player joins:
+# DENY:  the login is refused with a message (recommended).
+# ALLOW: the player joins as if 2FA was not enabled.
+on-storage-failure: DENY
+
+# Minutes the code of /discord2fa enable stays valid. The player runs
+# /link code:<code> in Discord (in a DM with the bot or in any server the
+# bot is in) while authentication-for-players.enabled is true.
+link-code-expiry-minutes: 5
+
+# Treat a DiscordSRV account link as a 2FA link for players without their
+# own. Needs DiscordSRV 1.27 or newer. While DiscordSRV is not usable
+# (disabled, not ready, missing), only players seen with a DiscordSRV link
+# before are refused; everyone else joins WITHOUT a Discord check (fail-open,
+# logged as a warning; they cannot enable 2FA themselves in that login). Not
+# recommended on offline-mode servers (DiscordSRV links can be made before
+# the password).
+discordsrv-links: false
+
+# When the bot cannot send the login message to a player's DMs, post the
+# Approve / Deny request in this text channel instead, mentioning the player.
+# Only that player can press the buttons; codes are never posted there.
+# Empty = off.
+fallback-channel-id: ''
+
+# A text channel that gets the same messages as logs.admin-ids. Empty = none.
+logs-channel-id: ''
+
+# Which events are sent to logs.admin-ids and logs-channel-id.
+log-events:
+  verified: true
+  wrong-code: true
+  attempts-exhausted: true
+  denied: true
+
+# Bedrock players (Geyser + Floodgate) often cannot open Discord on the same
+# device. EXEMPT: never checked. REQUIRE: checked like Java players.
+# STAFF_ONLY: a Bedrock player with 2FA (a link) is always checked; one without
+# 2FA is held to enable it only with discord2fa.required or discord2fa.alwaysask.
+bedrock-policy: STAFF_ONLY
+
+# Discord2FA protects ONE server. Behind BungeeCord or Velocity a player can
+# switch servers with /server unless Discord2FA runs on every backend, and a
+# backend that can be reached directly skips the proxy. When a proxy setup is
+# detected a warning is printed on every start; set this to true once every
+# backend is secured. It never switches the protection off.
+proxy-acknowledged: false
+
+# How fast the bot opens DMs when many players join at once. Leave it unless
+# the console says DMs are opened too fast.
+bot-dm-pacing:
+  interval-millis: 250
+  max-in-flight: 3
+
+# Outbound proxy for the bot, for networks where Discord is blocked.
+# type: NONE, HTTP (a proxy with CONNECT) or SOCKS5 (Discord's host names are
+# resolved by the proxy). Changing it needs a restart. Never share the password.
+bot-proxy:
+  type: NONE
+  host: ''
+  port: 1080
+  username: ''
+  password: ''
+
+# Seconds to wait for a player's data while they join.
+storage-load-timeout-seconds: 5
+
+# Database connections used when mysql.enabled is true.
+mysql-pool-size: 4
+
+# SIT: a waiting player sits on an invisible armor stand (as in Discord2FA 3).
+# FREEZE: no armor stand. Either way they cannot move.
+hold-style: SIT
+
+# Anonymous usage statistics through bStats (bstats.org).
+metrics: true
+
+# Hours a link code of /discord2fa add <player> code stays valid.
+# Whoever runs /link code:<code> in Discord becomes the account's approver,
+# so give it only to that person. Works once, survives a restart; also while
+# authentication-for-players.enabled is false. Allowed: 1 - 168.
+admin-link-code-expiry-hours: 24
+
+# One empty line between two messages of Discord2FA in a player's chat (the
+# login check, a reminder, the result, a notice, a command answer), so they
+# do not run together. false = no empty lines, as in Discord2FA 3.
+chat-spacing: true
+
+# How the chat reminds a player who still has to confirm the login.
+# COMPACT: the full instruction once at the start, then one short line at
+#          every reminder. Where the server has an action bar (1.9 and newer)
+#          the last seconds are counted there, not in the chat. Without an
+#          action bar (1.8) the short line carries the seconds, plus a line
+#          10 and 5 seconds before the end (never more than one per 5 seconds).
+# V3:      the full instruction (messages.auth-message.format-2) at every
+#          reminder, as in Discord2FA 3 (the last 5 seconds: one short line
+#          per second).
+reminder-style: COMPACT
+
+# Seconds between two chat reminders, in both styles (the action bar still
+# counts every second): a reminder comes when the seconds left are a multiple
+# of this number. Allowed: 5 - 120. Discord2FA 3 reminded every 10 seconds.
+reminder-interval-seconds: 20
+
+# A title on the screen when the Discord check starts and when it is passed
+# (texts: v4-messages.title). Not shown to Bedrock players.
+titles: true
+
+# A short sound when the Discord check is passed and when a wrong code is
+# entered. Not played for Bedrock players.
+sounds: true
+
+# Messages of the new features. Same rules as messages: & colour codes, %nl%
+# starts a new line, an empty text ('') sends nothing. discord: texts are
+# sent to Discord (no & codes).
+v4-messages:
+  general:
+    player-only: '&cThis command can only be used by players.'
+    no-permission: '&cYou do not have permission to use that command.'
+    player-not-found: '&cPlayer not found: %player%'
+    storage-error: '&8&l- &cPlayer data could not be read or saved! Please tell an administrator.'
+    unknown-subcommand: '&8&l- &6Unknown command. Type &f/%label% &6for help.'
+    usage: '&8&l- &6Usage: &f%usage%'
+    reload-failed: '&cReload failed! The old settings stay active, see the console.'
+    confirmation-pending: '&8&l- &6A confirmation is already waiting in your Discord direct messages. Answer it first!'
+    bot-status-connected: '&fBot status: &aConnected.'
+    bot-status-failed: '&fBot status: &cConnect failed!'
+    reload-scope: '&8&l- &6Settings and messages of config.yml were reloaded.'
+    reload-restart: '&8&l- &6These changes take effect only after a server restart: &f%keys%'
+    player-help-message: '
+      &8&m--------------------
+      %nl%
+      &6&lDiscord2FA&8&l -&f&l Help
+      %nl% %nl%
+      &6Commands:
+      %nl%
+      &f/discord2fa enable
+      %nl%
+      &f/discord2fa disable
+      %nl%
+      &f/discord2fa generateBackupCodes
+      %nl%
+      &f/discord2fa status
+      %nl%
+      &f/auth <code>
+      %nl% %nl%
+      &8&m--------------------'
+  login:
+    storage-unavailable: '&cDiscord2FA could not load your account data!%nl%&fPlease try again in a moment.'
+    shutdown-kick: '&cServer closed or Discord2FA reloaded!'
+    concurrent-pending: '&cThis account is already waiting for a Discord confirmation!%nl%&fIf that login is yours, finish it first. If it is not, press Deny in Discord.'
+    recently-denied: '&cA login of this account from your address was denied in Discord!%nl%&fTry again in %minutes% minute(s) or ask an administrator.'
+    too-many-requests: '&cToo many unconfirmed logins of this account from your address!%nl%&fTry again in %minutes% minute(s).'
+    button-message: ' %nl%
+      &8&l- &f&lHEY! &6You must be authenticated to connect!
+      %nl% %nl%
+      &8&l- &6We sent a login request, please check your discord direct messages!
+      %nl%
+      &8&l- &6Press &aApprove &6there to authenticate yourself.
+      %nl%
+      &8&l- &6You have %countdown% seconds!
+      %nl%'
+    locked-message: ' %nl%
+      &8&l- &f&lHEY! &6You must be authenticated to connect!
+      %nl% %nl%
+      &8&l- &6Too many wrong codes were entered for this account, codes are locked for a while.
+      %nl%
+      &8&l- &6Press &aApprove &6in your discord direct messages or use &f/auth <backup code>&6.
+      %nl%
+      &8&l- &6You have %countdown% seconds!
+      %nl%'
+    countdown-bar: '&6Verify your login: &f%seconds%s'
+    attempts-exhausted-kick: '&cYou are kicked from the server because you &freached the right limit&c!'
+    denied-kick: '&cThis login was denied in Discord!%nl%&fIf it was not you, change your password.'
+    backup-failed-kick: '&cYour backup code could not be confirmed!%nl%&fJoin again and try once more.'
+    released-by-admin: '&8&l- &6An administrator removed you from the check.'
+    bot-unavailable: '&8&l- &cThe bot connection failed, so no code can be sent!%nl%&8&l- &6Use &f/auth <backup code> &6to authenticate yourself, or join again later.'
+    too-fast: '&8&l- &6Please wait a second before entering another code.'
+    discordsrv-unavailable: '&cYour Discord link comes from DiscordSRV, and DiscordSRV is not available right now!%nl%&fPlease try again in a minute.'
+    after-login-plugin: '&8&l- &6Password accepted. Now confirm this login with Discord, step 2 of 2.'
+    approve-hint: '&8&l- &6Or press &aApprove &6in that Discord message.'
+    countdown-short: '&8&l- &f%seconds% left!'
+    nothing-to-verify: '&8&l- &6There is nothing to verify: Discord 2FA is not enabled for you.'
+    backup-codes-left: '&8&l- &6Backup codes left: &f%count%'
+    reminder: '&8&l- &6Confirm the login in Discord: &f%seconds% left!'
+    reminder-code: '&8&l- &6Type &f/auth <code> &6from Discord: &f%seconds% left!'
+    reminder-both: '&8&l- &6Approve in Discord or type &f/auth <code>&6: &f%seconds% left!'
+    reminder-backup: '&8&l- &6Use &f/auth <backup code>&6: &f%seconds% left!'
+    reminder-channel: '&8&l- &6Approve in the verification channel: &f%seconds% left!'
+    reminder-locked: '&8&l- &6Approve or use &f/auth <backup code>&6: &f%seconds% left!'
+  delivery:
+    no-mutual-guild: '&8&l- &fYou are not in any Discord server with the bot. Join one, then log in again.'
+    dms-closed: '&8&l- &fYour direct messages are closed. Allow direct messages from server members in Discord, then log in again.'
+    unknown-user: '&8&l- &fThe linked Discord account was not found. Ask an administrator.'
+    bot-unavailable: '&8&l- &fThe bot is offline.'
+    rate-limited: '&8&l- &fDiscord is slowing the bot down, wait a minute and log in again.'
+    missing-access: '&8&l- &fDiscord refused the bot access to your direct messages.'
+    fallback-channel: '&8&l- &6The login request was posted in the verification channel of the Discord server. Press &aApprove &6there.'
+    backup-hint: '&8&l- &6You can still use &f/auth <backup code>&6.'
+  link:
+    required: '&8&l- &f&lHEY! &6Your account must be protected with Discord 2FA!%nl%&8&l- &6Type &f/discord2fa enable &6and follow the steps. You have &f%seconds% &6seconds!'
+    required-kick: '&cYou must enable 2FA before you can play!%nl%&fJoin again and type /discord2fa enable.'
+    required-admin: '&8&l- &f&lHEY! &6Your account must be protected with Discord 2FA!%nl%&8&l- &6Ask an administrator to add you to the verify list. You have &f%seconds% &6seconds!'
+    required-kick-admin: '&cYour account must be added to the verify list before you can play!%nl%&fAsk an administrator, then join again.'
+    bot-offline: '&8&l- &6The bot is offline right now, so enabling may not work yet. Try again in a minute.'
+    code: '&8&l- &6Your confirmation code: &f&l%code%%nl%&8&l- &6Run &f/link code:%code% &6in Discord (in a direct message to the bot or in any server the bot is in).%nl%&8&l- &6The code is valid for &f%minutes% &6minutes.'
+    disabled: '&cYou can only do this when 2FA is enabled for players.'
+    unlink-denied: '&8&l- &6Disabling 2FA was not confirmed in Discord. 2FA stays enabled.'
+    blocked-action: '&8&l-&6 Please enable 2FA first: type &f/discord2fa enable&6!'
+    blocked-command: '&8&l-&6 Only &f/discord2fa enable &6can be used until 2FA is enabled!'
+    countdown: '&8&l- &6Enable 2FA: &f%seconds% &6seconds left!'
+    countdown-bar: '&6Enable 2FA: &f%seconds%s'
+    unlink-external: '&8&l- &6Your Discord link comes from DiscordSRV. Remove it there.'
+    test-dm-failed: '&8&l- &62FA was NOT enabled: the bot could not send you a direct message! &f%reason%%nl%&8&l- &6Fix it, then run &f/link &6in Discord again.'
+    disabled-hint: '&8&l- &6Ask an administrator to add you with &f/discord2fa add&6.'
+    blocked-action-admin: '&8&l-&6 Please wait until an administrator adds you to the verify list!'
+    blocked-command-admin: '&8&l-&6 Commands cannot be used until an administrator adds you to the verify list!'
+    admin-notice: '&8&l- &6An administrator turned on Discord 2FA for you with the Discord account &f@%discord_name%&6. If that is not your Discord account, tell an administrator!'
+    admin-removed: '&8&l- &6An administrator turned off Discord 2FA for your account.'
+    not-me-removed: '&8&l- &6Discord 2FA was turned off for your account: the Discord account it was linked to says it is not yours. Ask an administrator.'
+    required-staff: '&8&l- &6Discord 2FA for your account is turned on by an administrator. Ask one to add you.'
+    discordsrv-unchecked: '&8&l- &6Discord 2FA cannot be enabled right now: your DiscordSRV link could not be checked. Join again in a minute.'
+    external-active: '&8&l- &6Discord 2FA is already on for you through DiscordSRV.'
+    not-me-kick: '&cDiscord 2FA was turned off for your account!%nl%&fThe Discord account it was linked to says it is not yours. Ask an administrator.'
+  backup:
+    header: '&8&l- &6Your new backup codes &f(shown only once)&6:'
+    line: '&8&l- &f&l%code%'
+    footer: '&8&l- &6Every code works once. Keep them somewhere safe; older codes no longer work.'
+    needs-verification: '&8&l- &6New backup codes need a Discord confirmation of this login first!'
+    not-linked: '&8&l- &6Backup codes need 2FA to be enabled!'
+    no-codes-notice: '&8&l- &6You have no backup codes. Type &f/discord2fa backup &6to get some, so you can still log in when Discord is not available.'
+    console-refused: '&cBackup codes are shown only in game: the console is written to the server log.'
+    confirm-sent: '&8&l- &6Please confirm the new backup codes in your Discord direct messages!'
+    confirm-denied: '&8&l- &6The new backup codes were not confirmed in Discord. Your old codes still work.'
+    confirm-replace: '&8&l- &6You still have &f%count% &6unused backup codes. Type &f/discord2fa backup confirm &6to replace them.'
+    copy-hover: 'Click to copy'
+    sent-to-discord: '&8&l- &6A copy was sent to your Discord direct messages.'
+    offer: '&8&l- &6Type &f/discord2fa backup &6now to get backup codes, so you can still log in when Discord is not available.'
+    admin-generated: '&8&l- &6An administrator made new backup codes for you. Your old codes no longer work.'
+    confirm-replace-click: '&8&l- &6You still have &f%count% &6unused backup codes.'
+    no-codes-notice-click: '&8&l- &6You have no backup codes yet.'
+    offer-click: '&8&l- &6For when Discord is down:'
+  status:
+    header: '&6&lDiscord2FA&8&l -&f&l Status'
+    linked: '&8&l- &6Discord: &aenabled &f(%discord%)'
+    linked-discordsrv: '&8&l- &6Discord: &aenabled through DiscordSRV &f(%discord%)'
+    not-linked: '&8&l- &6Discord: &cnot enabled &f- type /discord2fa enable'
+    trusted-ip: '&8&l- &6Trusted IP until: &f%until%'
+    no-trusted-ip: '&8&l- &6Trusted IP: &fnone'
+    backup-codes: '&8&l- &6Backup codes left: &f%count%'
+    not-linked-admin: '&8&l- &6Discord: &cnot enabled &f- ask an administrator to add you'
+  admin:
+    add-checking: '&8&l- &6Checking the Discord user...'
+    add-bot-unavailable: '&8&l- &6The bot is offline, so the Discord user cannot be checked. Try again later.'
+    add-error: '&8&l- &6Discord did not answer the check of &f%id%&6. Try again later.'
+    add-dm-failed: '&8&l- &f%player% &6was NOT added: the bot could not send a direct message to &f%discord_name%&6. &f%reason%'
+    add-never-joined-online: '&8&l- &f%player% &6has never joined this server; the Mojang account of that name is used.'
+    add-never-joined-offline: '&8&l- &f%player% &6has never joined this server. The server is in offline mode, so exactly this spelling of the name is used (upper and lower case matter).'
+    add-unresolved: '&8&l- &f%player% &6has never joined and no account could be found for that name. Let the player join once, then try again.'
+    untrust-success: '&8&l- &6The trusted IP of &f%player% &6was removed: the next login is checked.'
+    remove-not-linked: '&8&l- &f%player% &6is not in the verify list.'
+    list-empty: 'Verify list empty.'
+    list-page: '&8&l- &6Page &f%page%&6/&f%pages% &6(&f%total% &6in total)'
+    info: '&6&lDiscord2FA&8&l -&f&l %player%%nl%&8&l- &6UUID: &f%uuid%%nl%&8&l- &6Discord: &f%discord%%nl%&8&l- &6Trusted IP until: &f%until%%nl%&8&l- &6Backup codes left: &f%count%%nl%&8&l- &6In check: &f%held%'
+    release-success: '&8&l- &f%player% &6was removed from the check.'
+    release-not-held: '&8&l- &f%player% &6is not in the check.'
+    value-yes: 'yes'
+    value-no: 'no'
+    value-none: '-'
+    invalid-id-hint: '&8&l- &6Copy the ID in Discord: turn on Developer Mode (Settings, Advanced), right-click the user, &fCopy User ID&6. Or type their Discord name instead.'
+    code: '&8&l- &6Link code for &f%player%&6: &f&l%code% &6(valid for &f%hours% &6hours, works once)'
+    code-pass-on: '&8&l- &6Tell them: &fRun /link code:%code% in Discord, in a direct message to the bot or in a server the bot is in.'
+    code-replaces-link: '&8&l- &f%player% &6is already in the verify list; the code replaces that link when it is used.'
+    code-cancelled: '&8&l- &6The link code of &f%player% &6was cancelled.'
+    code-console-refused: '&cLink codes are shown only in game: the console is written to the server log.'
+    list-pending: '&8&l- &6Waiting for /link: &f%list%'
+    backup-sent-to-discord: '&8&l- &6A copy was sent to the Discord direct messages of &f%player%&6.'
+    code-click: '&8&l- &6Link code for &f%player%&6: &f&l%code%%nl%&8&l- &6Valid for &f%hours% &6hours, works once.'
+    code-pass-on-click: '&8&l- &6Tell them to run &f/link code:%code% &6in Discord.'
+    info-actions: '&8&l- &6Actions:'
+    add-prompt: '&8&l- &6Type &f/discord2fa add %player% <Discord name>&6, or put &fcode &6at the end for a link code.'
+    add-prompt-click: '&8&l- &6Type the first letters of their Discord name.'
+    searching: '&8&l- &6Searching Discord: &f%query%'
+    search-too-short: '&8&l- &6Type at least 2 letters of the Discord name.'
+    search-throttled: '&8&l- &6Wait a moment before the next search.'
+    search-bot-offline: '&8&l- &6The bot is offline, so Discord cannot be searched. A link code works instead: &f/discord2fa add %player% code'
+    search-no-servers: '&8&l- &6The bot is in no Discord server yet. Invite it first (see &f/discord2fa setup&6).'
+    search-slow: '&8&l- &6Discord is slow to answer right now. Try again in a minute.'
+    search-error: '&8&l- &6The Discord search failed (see the console). Try again later.'
+    search-none: '&8&l- &6Nobody called &f%query% &6was found.%nl%&8&l- &6They must be in a Discord server the bot is in.'
+    pick-header: '&8&l- &6Who is &f%player% &6on Discord? &7(%count% found)'
+    pick-line: '&8&l- &f&l@%username%&7%display%%server%%tags%'
+    pick-display: ' %text%'
+    pick-server: ' &8[%text%]'
+    pick-tag-name-only: ' &e(name only)'
+    pick-tag-new: ' &c(new)'
+    pick-id: ' &8id: &f%id%'
+    pick-footer: '&8&l- &6Not there? Type more letters.'
+    pick-footer-plain: '&8&l- &6Add one with &f/discord2fa add %player% <id>&6, or use &fcode &6for a link code.'
+    pick-expired: '&8&l- &6That list is older than a minute. Search again.'
+    linked: '&8&l- &6Discord account: &f@%discord_name%%text%'
+    linked-replaced: '&8&l- &6This replaced the link to &f@%discord_name%&6; that account was told.'
+    linked-others: '&8&l- &6This Discord account also approves: &f%list%'
+    code-bearer: '&8&l- &6Give it only to that person, privately: whoever uses it confirms the logins of &f%player%&6.'
+    unlink-other: '&8&l- &f%player% &6is linked to another Discord account now; nothing was removed.'
+    name-case: '&8&l- &f%player% &6has never joined, but &f%text% &6has.%nl%&8&l- &6Use that spelling?'
+    announce-link: '&8&l- &f%player% &6was linked by &f%admin%&6:%nl%&8&l- &6Discord &f@%discord_name%'
+    announce-code-link: '&8&l- &6The link code of &f%player% &6was used:%nl%&8&l- &6Discord &f@%discord_name%'
+    announce-self-link: '&8&l- &f%player% &6enabled Discord 2FA:%nl%&8&l- &6Discord &f@%discord_name%'
+    announce-unlink: '&8&l- &f%admin% &6turned off Discord 2FA of &f%player%&6.'
+    announce-not-me: '&8&l- &6Discord &f@%discord_name% &6says it is not &f%player%&6: link removed.'
+    announce-waiting: '&8&l- &f%player% &6needs Discord 2FA and waits.'
+  usage:
+    add: '/%label% add <player> [Discord name|id|code]'
+    remove: '/%label% remove <player>'
+    info: '/%label% info <player>'
+    release: '/%label% release <player>'
+    list: '/%label% list [page]'
+    untrust: '/%label% untrust <player>'
+  setup:
+    header: '&6&lDiscord2FA&8&l -&f&l Setup'
+    bot-no-token: '&8&l- &6Bot: &cno token (bot-token)'
+    bot-offline: '&8&l- &6Bot: &cConnect failed! &f(see the console)'
+    bot-online: '&8&l- &6Bot: &aConnected &fas %bot%'
+    invite: '&8&l- &6Invite link: &f%url%'
+    invite-unknown: '&8&l- &6Invite link: &fshown when the bot is connected'
+    command-registered: '&8&l- &6/link command: &aregistered'
+    command-pending: '&8&l- &6/link command: &enot registered yet'
+    command-failed: '&8&l- &6/link command: &cregistration failed &f(see the console)'
+    dm-sent: '&8&l- &6Test message to you: &asent&6, check your Discord direct messages'
+    dm-failed: '&8&l- &6Test message to you: &cfailed&6. &f%reason%'
+    dm-not-linked: '&8&l- &6Test message to you: &fskipped, 2FA is not enabled for you'
+    dm-console: '&8&l- &6Test message: &fskipped (run this command in game to test your own)'
+    storage: '&8&l- &6Storage: &f%type%&6, %state%'
+    state-ready: 'ready'
+    state-starting: 'still starting'
+    state-failed: 'failed, logins are refused (see the console)'
+    hooks: '&8&l- &6Hooks: &f%hooks%'
+    proxy-none: '&8&l- &6Proxy: &anone found'
+    proxy-detected: '&8&l- &6Proxy: &e%detail%&6. Discord2FA must run on every backend (see the console)'
+    proxy-acknowledged: '&8&l- &6Proxy: &f%detail% (acknowledged)'
+    next: '&8&l- &6Next step: &f%step%'
+    step-token: 'put the bot token into config.yml (bot-token) and restart the server'
+    step-bot-offline: 'the bot could not connect: check the token and the network in the console (bot-proxy helps where Discord is blocked)'
+    step-command: 'wait a minute for /link to appear; if it stays unregistered, check the console'
+    step-invite: 'invite the bot to your Discord server with the invite link above'
+    step-link: 'invite the bot to your Discord server with the invite link above, then add yourself with /discord2fa add <your name> <your Discord ID> (or /discord2fa enable)'
+    step-dm: 'fix the test message problem shown above'
+    step-storage: 'fix the storage error shown in the console'
+    step-proxy: 'install Discord2FA on every backend, block direct access to them, then set proxy-acknowledged: true'
+    step-done: 'none, everything looks ready'
+    step-test-in-game: 'invite the bot to your Discord server with the invite link above, add yourself, then run /discord2fa setup in game to test a direct message'
+    seats: '&8&l- &6Seats: &f%spawned% &6spawned, &f%failed% &6failed since the start (players are held either way)'
+    seats-off: '&8&l- &6Seats: &foff (hold-style: FREEZE)'
+    login-redirect: '&8&l- &6AuthMe redirect: &elogged-in players are sent to ''%server%'' right after the AuthMe login, before the Discord confirmation'
+    step-login-redirect: 'install Discord2FA on ''%server%'' too (same MySQL storage), or turn off Hooks.sendPlayerTo in the AuthMe config.yml; then set proxy-acknowledged: true'
+    warning: '&8&l- &cWarning: &f%warning%'
+    step-link-admin: 'invite the bot to your Discord server with the invite link above, then add yourself with /discord2fa add <your name> <your Discord name>'
+    search-ok: '&8&l- &6Member search: &aworks &f(%count% server(s), %total% found for the bot''s own name)'
+    search-failed: '&8&l- &6Member search: &cfailed &f(%reason%)'
+    search-no-servers: '&8&l- &6Member search: &fthe bot is in no Discord server yet'
+    search-skipped: '&8&l- &6Member search: &fskipped, the bot is offline'
+    step-test-in-game-joined: 'add yourself with /discord2fa add <your name> <your Discord name>, then run /discord2fa setup in game to test a direct message'
+    step-add-yourself: 'add yourself with /discord2fa add <your name> <your Discord name>'
+  reason:
+    no-mutual-guild: 'You share no Discord server with the bot: join the server''s Discord first.'
+    dms-closed: 'Your direct messages are closed: in Discord''s privacy settings, allow direct messages from server members.'
+    rate-limited: 'Discord is slowing the bot down: wait a minute.'
+    missing-access: 'Discord refused the bot access to the direct messages: try again in a moment.'
+    unknown-user: 'Discord does not know this account.'
+    bot-unavailable: 'The bot is offline.'
+    error: 'Discord did not answer in time: try again later.'
+  discord:
+    approval-request: '> `%player%` is trying to log in! Is this you?%nl%> If it is you, press **Approve**. If it is not, press **Deny** and change your password.'
+    login-details: '> Server: **%server%** | IP: `%ip%` (%ip_status%) | Time: %time%'
+    ip-new: 'new IP'
+    ip-known: 'known IP'
+    button-approve: 'Approve'
+    button-deny: 'Deny'
+    approved: '> Approved. `%player%` is now logged in.'
+    denied: '> Denied. `%player%` was kicked from the server.'
+    verified-in-game: '> Verified in game. `%player%` is now logged in.'
+    expired: '> This request for `%player%` expired.'
+    cancelled: '> This request for `%player%` is no longer active.'
+    request-invalid: 'This request is no longer valid.'
+    button-error: 'Something went wrong. Please try again in game.'
+    link-invalid: '> This code is invalid or expired. Type `/discord2fa enable` in game to get a new one.'
+    link-rate-limited: '> Too many wrong codes. Wait a few minutes and try again.'
+    link-disabled: '> 2FA cannot be enabled from Discord on this server.'
+    link-error: '> Something went wrong. Please try again later.'
+    link-test-dm: '> Test message from **%server%**: login requests for `%player%` will arrive here.'
+    link-test-failed: '> 2FA was not enabled: I could not send you a direct message. %reason% Then run `/link` again with the same code.'
+    setup-test-dm: '> Test message from **%server%**: Discord2FA can reach you here.'
+    unlink-request: '> `%player%` wants to disable 2FA on **%server%**.%nl%> Press **Approve** to disable it, or **Deny** to keep it.'
+    unlink-approved: '> 2FA of `%player%` was disabled.'
+    unlink-denied: '> 2FA of `%player%` stays enabled.'
+    backup-request: '> `%player%` asks for new backup codes on **%server%** (the old codes would stop working).%nl%> Press **Approve** if this is you. Press **Deny** if it is not.'
+    backup-approved: '> New backup codes were shown to `%player%` in game.'
+    backup-denied: '> No new backup codes for `%player%`. The trusted IP of that login was removed.'
+    command-description: 'Enable Discord2FA for your Minecraft account'
+    command-option-description: 'The link code you were given in Minecraft'
+    player-denied: '> A login as `%player%` from `%ip%` was denied by the account owner!'
+    method-button: 'Discord button'
+    method-code: 'code'
+    method-backup-code: 'backup code'
+    method-admin: 'administrator'
+    link-invalid-admin: '> This code is invalid or expired. Ask an administrator for a new one.'
+    backup-codes: '> New backup codes for `%player%` on **%server%**. Every code works once; older codes no longer work:%nl%> %codes%%nl%> They are for when Discord or the bot cannot be reached, so also save them somewhere outside Discord.'
+    admin-link-notice: '> **%server%**: an administrator linked your Discord account to the Minecraft player `%player%`.%nl%> Login requests for `%player%` will arrive here from now on.'
+    admin-link-notice-button: '> **%server%**: an administrator linked your Discord account to the Minecraft player `%player%`.%nl%> Login requests for `%player%` will arrive here from now on.%nl%> Not you? Press **This isn''t me** (works for %days% days).'
+    button-not-me: 'This isn''t me'
+    not-me-done: '> Done: your Discord account no longer approves logins of `%player%` on **%server%**. The administrators were told.'
+    not-me-expired: '> This button has expired. If `%player%` is not you, tell an administrator of **%server%**.'
+    not-me-invalid: '> This link is no longer active.'
+    link-replaced: '> Your Discord account no longer approves logins of `%player%` on **%server%**.'
+    link-unchecked: '> 2FA cannot be enabled right now. Join the server again in a minute, then run `/link` again.'
+    log-admin-link: '> `%admin%` linked `%player%` to Discord `@%discord_name%`.'
+    log-code-link: '> `%player%` was linked to Discord `@%discord_name%` with an administrator''s link code.'
+    log-self-link: '> `%player%` enabled 2FA with Discord `@%discord_name%`.'
+    log-unlink: '> `%admin%` turned off 2FA of `%player%` (Discord `@%discord_name%`).'
+    log-not-me: '> Discord `@%discord_name%` says it is not `%player%`; the link was removed.'
+  # The grouped help of /discord2fa (shown while the help-message texts above
+  # are still the default ones; a customised help text is shown instead).
+  # Lines are clickable where the server can do it. In game the help comes in
+  # pages (/discord2fa help 2); page, next and previous make the last line of a
+  # page when there is more than one. click-hint comes under every page for
+  # players who can click ('' = none).
+  help:
+    header: '&8&m-----&r &6&lDiscord2FA&8&l -&f&l Help &8&m-----'
+    footer: '&8&m--------------------'
+    group-players: '&6Players:'
+    group-logins: '&6Logins:'
+    group-server: '&6Server:'
+    group-you: '&6Your commands:'
+    add: '&f/discord2fa add <player> [name] &8- &6turn on 2FA'
+    remove: '&f/discord2fa remove <player> &8- &6turn off 2FA'
+    list: '&f/discord2fa list [page] &8- &6players with 2FA, link codes'
+    info: '&f/discord2fa info <player> &8- &6what is stored about a player'
+    release: '&f/discord2fa release <player> &8- &6let in this time'
+    untrust: '&f/discord2fa untrust <player> &8- &6forget the trusted IP'
+    backup-other: '&f/discord2fa backup <player> &8- &6new codes'
+    setup: '&f/discord2fa setup &8- &6check the bot and the setup'
+    reload: '&f/discord2fa reload &8- &6reload config.yml'
+    enable: '&f/discord2fa enable &8- &6turn on Discord 2FA for your account'
+    enable-admin: '&8&l- &6Ask an administrator to turn on Discord 2FA for you.'
+    status: '&f/discord2fa status &8- &6your 2FA, trusted IP and backup codes'
+    backup: '&f/discord2fa backup &8- &6new backup codes'
+    disable: '&f/discord2fa disable &8- &6turn off Discord 2FA'
+    auth: '&f/auth <code> &8- &6answer a login check (code or backup code)'
+    hover-run: 'Click to run it'
+    hover-suggest: 'Click to put it in the chat box'
+    extra-admin: '&8&l- &6More: &finfo, untrust, setup&6. Add by Discord name or link code.'
+    extra-player: '&8&l- &6More: &f/discord2fa status &6shows your 2FA and backup codes.'
+    page: '&8&l- &6Page &f%page%/%pages%'
+    next: '&6Next: &f/discord2fa help %page%'
+    previous: '&6Back: &f/discord2fa help %page%'
+    click-hint: '&8Click a command to use it.'
+  # How clickable things look (players who can click; everyone else gets the
+  # plain text that says what to type). The *-click texts above are shown
+  # instead of the plain ones when a button follows. %text% is the command,
+  # label or code. command: a command inside a sentence (/auth <code> in the
+  # login texts); command-list: the command of a help line.
+  button:
+    copy: 'Copy'
+    next-page: 'Next page'
+    previous-page: 'Previous page'
+    replace-codes: 'Replace codes'
+    get-backup-codes: 'Get backup codes'
+    untrust: 'Untrust'
+    release: 'Let in'
+    page-hover: 'Click to show page %page%'
+    replace-codes-hover: 'Click to replace your unused backup codes (the old ones stop working)'
+    get-backup-codes-hover: 'Click to get backup codes'
+    auth-hover: 'Click to put /auth in the chat box, then type the code'
+    select: 'Select'
+    select-hover: 'Click to link %player% to @%text%'
+    link-code: 'Link code'
+    link-code-hover: 'Click to get a link code for %player% instead'
+    undo: 'Undo'
+    undo-hover: 'Click to put the removal command in the chat box'
+    use-name: 'Use %text%'
+    add: 'Add'
+    search-hover: 'Click to put the command in the chat box, then type the name'
+  style:
+    command: '&f&n%text%'
+    button: '&8[%text%&8]'
+    button-label: '&a&l%text%'
+    secret: '&f&l%text%'
+    command-list: '&f%text%'
+  # Titles (see titles:). An empty text shows no title.
+  title:
+    hold: '&6&lDiscord 2FA'
+    hold-subtitle: '&fCheck your Discord messages'
+    hold-subtitle-backup: '&fUse /auth <backup code>'
+    success: '&6&lDiscord 2FA'
+    success-subtitle: '&aLogin confirmed'

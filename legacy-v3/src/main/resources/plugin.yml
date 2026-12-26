@@ -1,0 +1,17 @@
+name: Discord2FA
+version: ${project.version}
+author: EylexLive
+main: io.github.eylexlive.discord2fa.Discord2FA
+description: ${project.description}
+softdepend:
+  - AuthMe
+  - LoginSecurity
+
+commands:
+  auth:
+    aliases:
+      - dcauth
+  discord2fa:
+    aliases:
+      - dc2fa
+      - dca
