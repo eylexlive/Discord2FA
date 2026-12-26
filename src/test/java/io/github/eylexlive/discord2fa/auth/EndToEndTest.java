@@ -394,6 +394,51 @@ class EndToEndTest {
         assertFalse(auth.hasFreshChallenge(steve.id), "a backup confirmation is not a fresh challenge (unlink)");
     }
 
+    @Test
+    void adminCodeLinksOnceAndIsUsedAtTheNextLogin() throws Exception {
+        boot();
+        Session alex = new Session("Alex", IP);
+        LinkRequests.Request request = linkRequests.createAdmin(alex.id, alex.name, Duration.ofHours(24));
+        String code = LinkRequests.display(request);
+        String linked = gateway.listener().onLinkCommand(code, DISCORD_ID, "alex").get(5, TimeUnit.SECONDS);
+        settle();
+        assertTrue(linked.startsWith("[" + MessageKeys.DISCORD_LINK_SUCCESS + "]"), linked);
+        assertEquals(DISCORD_ID, onDisk(alex.id).discordId());
+        String replay = gateway.listener().onLinkCommand(code, "223456789012345678", "other")
+                .get(5, TimeUnit.SECONDS);
+        settle();
+        assertFalse(replay.startsWith("[" + MessageKeys.DISCORD_LINK_SUCCESS + "]"), replay);
+        assertEquals(DISCORD_ID, onDisk(alex.id).discordId());
+        assertTrue(alex.join().allowed());
+        assertTrue(sessions.isHeld(alex.id));
+        assertTrue(gateway.click(ButtonIds.Action.APPROVE, sessionOf(alex), DISCORD_ID).accepted());
+        settle();
+        assertFalse(sessions.isHeld(alex.id));
+        assertEquals(AuthCompleteEvent.Method.BUTTON, last(AuthCompleteEvent.class).getMethod());
+    }
+
+    @Test
+    void rejectingAnAdminLinkAfterReopeningYamlEndsThePendingLogin() throws Exception {
+        boot();
+        Session alex = new Session("Alex", IP);
+        settle();
+        assertNull(auth.adminLink(alex.id, alex.name, DISCORD_ID, "alex", console).get(5, TimeUnit.SECONDS).failure);
+        settle();
+        String button = gateway.notices.get(0)[2];
+        assertNotNull(onDisk(alex.id).linkRef());
+        auth.shutdown();
+        storage.close();
+        boot();
+        assertTrue(alex.join().allowed());
+        assertTrue(sessions.isHeld(alex.id));
+        assertTrue(gateway.clickNotMe(button, DISCORD_ID).accepted());
+        settle();
+        assertTrue(alex.kickedWith(MessageKeys.LINK_NOT_ME_KICK));
+        assertFalse(sessions.isHeld(alex.id));
+        assertFalse(events.stream().anyMatch(AuthCompleteEvent.class::isInstance));
+        assertFalse(storage.load(alex.id).get(5, TimeUnit.SECONDS).map(PlayerRecord::isLinked).orElse(false));
+    }
+
     /** A self-link proves the Discord account in this connection: backup codes right away. */
     @Test
     void aSelfLinkMayCreateBackupCodesInTheSameConnection() throws Exception {

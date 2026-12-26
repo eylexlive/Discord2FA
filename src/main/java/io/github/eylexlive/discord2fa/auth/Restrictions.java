@@ -694,7 +694,7 @@ public final class Restrictions implements Listener {
                         || unhookedLoginStep(main, label, line);
                 break;
             case AWAITING_LOGIN_PLUGIN:
-                labelAllowed = !main && loginPlugin != null && LOGIN_STEP_COMMANDS.contains(commandName(label))
+                labelAllowed = !main && loginPlugin != null && loginStep(label, line)
                         && (ownedByLoginPlugin(label) || unownedBare(label, line));
                 break;
             default:
@@ -703,10 +703,29 @@ public final class Restrictions implements Listener {
         return labelAllowed && namespaceAllowed(label, CommandWhitelist.namespace(line));
     }
 
+    /** AuthMe uses the same roots for login and account management. Limit both hold paths to login steps. */
+    private boolean loginStep(String label, String line) {
+        String command = commandName(label);
+        if (!LOGIN_STEP_COMMANDS.contains(command)) {
+            return false;
+        }
+        if ("email".equals(command)) {
+            String[] args = CommandWhitelist.arguments(line);
+            return args.length > 0 && ("recover".equalsIgnoreCase(args[0]) || "code".equalsIgnoreCase(args[0])
+                    || "setpassword".equalsIgnoreCase(args[0]));
+        }
+        if ("totp".equals(command)) {
+            String[] args = CommandWhitelist.arguments(line);
+            return args.length > 0 && ("code".equalsIgnoreCase(args[0])
+                    || (args.length == 1 && args[0].matches("[0-9]{6}")));
+        }
+        return true;
+    }
+
     /** A5.1.2: a login-step command of the installed but unhooked login plugin (see {@link #setUnhookedLoginPlugin}). */
     private boolean unhookedLoginStep(boolean main, String label, String line) {
         String plugin = unhookedLoginPlugin;
-        if (main || plugin == null || !LOGIN_STEP_COMMANDS.contains(commandName(label))) {
+        if (main || plugin == null || !loginStep(label, line)) {
             return false;
         }
         String owner = ownerOf(label);

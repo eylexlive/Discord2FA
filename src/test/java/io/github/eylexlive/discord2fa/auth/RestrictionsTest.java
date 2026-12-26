@@ -114,6 +114,27 @@ class RestrictionsTest {
         assertFalse(restrictions.commandAllowed(AuthSession.Kind.CHALLENGE, "/login x"), "another plugin's /login");
     }
 
+    @Test
+    void authMeLoginStepsDoNotEnableAccountManagementWhileHeld() {
+        restrictions.setLoginPlugin("AuthMe");
+        restrictions.setUnhookedLoginPlugin("AuthMe");
+        owned("totp", "AuthMe");
+        PluginCommand alias = h.server.getPluginCommand("totp");
+        when(alias.getName()).thenReturn("totp");
+        when(h.server.getPluginCommand("2fa")).thenReturn(alias);
+        for (AuthSession.Kind kind : new AuthSession.Kind[] {AuthSession.Kind.AWAITING_LOGIN_PLUGIN,
+                AuthSession.Kind.CHALLENGE, AuthSession.Kind.LINK_REQUIRED}) {
+            assertTrue(restrictions.commandAllowed(kind, "/authme:email recover"));
+            assertTrue(restrictions.commandAllowed(kind, "/email code 123456"));
+            assertTrue(restrictions.commandAllowed(kind, "/2fa code 123456"));
+            assertTrue(restrictions.commandAllowed(kind, "/totp 123456"));
+            assertFalse(restrictions.commandAllowed(kind, "/authme:email change a b"));
+            assertFalse(restrictions.commandAllowed(kind, "/email add a a"));
+            assertFalse(restrictions.commandAllowed(kind, "/2fa remove 123456"));
+            assertFalse(restrictions.commandAllowed(kind, "/totp ADD"));
+        }
+    }
+
     /** A5.1.6: a LINK_REQUIRED hold while self-service is off never says "type /discord2fa enable". */
     @Test
     void linkRequiredBlockedTextFollowsSelfService() {

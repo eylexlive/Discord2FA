@@ -954,6 +954,17 @@ public final class AuthService implements GatewayListener {
 
     // ------------------------------------------------------------------ holds
 
+    /** Replace a pending check atomically, including when a Discord response was already queued. */
+    private boolean refreshApprover(Connection c, AuthSession old) {
+        RecordCache.Entry latest = records.get(old.playerId()).orElse(null);
+        if (latest == null || !latest.isLinked() || Objects.equals(old.discordId(), latest.effectiveDiscordId())) {
+            return false;
+        }
+        reusableCodes.remove(old.playerId());
+        beginChallenge(c, latest);
+        return true;
+    }
+
     private void beginChallenge(Connection c, RecordCache.Entry entry) {
         Player player = c.player;
         Settings current = settings.get();
@@ -972,7 +983,9 @@ public final class AuthService implements GatewayListener {
             attempts = 1;
         }
         boolean ready = gateway.isReady();
-        if (!ready && current.onBotUnavailable() == Settings.FailurePolicy.ALLOW) {
+        // A change of approver cannot release an existing hold, even if the bot just went offline.
+        boolean replacingCheck = c.session != null && c.session.kind() == AuthSession.Kind.CHALLENGE;
+        if (!ready && !replacingCheck && current.onBotUnavailable() == Settings.FailurePolicy.ALLOW) {
             logger.warning("The Discord bot is unavailable; on-bot-unavailable: ALLOW lets " + player.getName()
                     + " in without a Discord check");
             endAwaiting(c);
@@ -1679,6 +1692,9 @@ public final class AuthService implements GatewayListener {
             kickAndHold(c, player, s, MessageKeys.LOGIN_STORAGE_UNAVAILABLE);
             return;
         }
+        if (proven && refreshApprover(c, s)) {
+            return;
+        }
         safely(() -> seat.stand(player));
         cancelTimer(c);
         c.backupPending = false;
@@ -2379,6 +2395,7 @@ public final class AuthService implements GatewayListener {
     private void afterLink(UUID playerId, String discordId, String discordName, LinkOrigin origin) {
         linkRequests.cancel(playerId);
         linkRequests.cancelAdmin(playerId);
+        reusableCodes.remove(playerId);
         Connection c = connections.get(playerId);
         if (c == null || !c.player.isOnline()) {
             return;
@@ -2388,6 +2405,18 @@ public final class AuthService implements GatewayListener {
         // nothing about the player in game, so it does not count as a fresh approval
         boolean selfLink = origin == LinkOrigin.SELF;
         AuthSession s = c.session;
+        // A replacement link must not leave the previous account in charge of a pending login.
+        if (s != null && isRegistered(s) && s.discordId() != null && !discordId.equals(s.discordId())) {
+            if (s.kind() == AuthSession.Kind.CHALLENGE) {
+                refreshApprover(c, s);
+            } else if (s.kind() == AuthSession.Kind.UNLINK_CONFIRM) {
+                cancelTimer(c);
+                cancelSession(s);
+                c.session = null;
+                c.backupConfirm = null;
+                c.backupAction = null;
+            }
+        }
         boolean released = false;
         if (s != null && s.kind() == AuthSession.Kind.LINK_REQUIRED && isRegistered(s)
                 && s.resolve(AuthSession.Resolution.LINKED)) {
@@ -2974,6 +3003,9 @@ public final class AuthService implements GatewayListener {
     }
 
     private void onApprovedClick(AuthSession s) {
+        if (!isRegistered(s)) {
+            return;
+        }
         Connection c = connectionOf(s);
         if (s.kind() == AuthSession.Kind.UNLINK_CONFIRM && c != null && c.backupConfirm == s) {
             Runnable action = c.backupAction;

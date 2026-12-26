@@ -2,6 +2,7 @@ package io.github.eylexlive.discord2fa.auth;
 
 import io.github.eylexlive.discord2fa.auth.AuthHarness.TestPlayer;
 import io.github.eylexlive.discord2fa.config.MessageKeys;
+import io.github.eylexlive.discord2fa.config.Settings;
 import io.github.eylexlive.discord2fa.core.AuthSession;
 import io.github.eylexlive.discord2fa.core.ExternalLinkSource;
 import io.github.eylexlive.discord2fa.core.Java8;
@@ -141,6 +142,51 @@ class A7FlowTest {
         assertTrue(dms.subList(dmsBefore, dms.size()).stream().anyMatch(c -> c.target().equals(
                 AuthHarness.OTHER_DISCORD_ID) && c.text().startsWith("[" + MessageKeys.DISCORD_LINK_REPLACED + "]")),
                 "the old approver is told it no longer approves this player");
+    }
+
+    @Test
+    void changingTheApproverReplacesThePendingCheckWithoutReleasingThePlayer() {
+        TestPlayer target = h.player("Target");
+        h.store(PlayerRecord.linked(target.id, target.name, AuthHarness.OTHER_DISCORD_ID));
+        target.join();
+        online(target);
+        h.scheduler.runPending();
+        AuthSession first = h.sessions.byPlayer(target.id).get();
+        adminLink(target, AuthHarness.DISCORD_ID, "alice", null);
+        AuthSession next = h.sessions.byPlayer(target.id).get();
+        assertEquals(AuthSession.Kind.CHALLENGE, next.kind());
+        assertEquals(AuthHarness.DISCORD_ID, next.discordId());
+        assertFalse(h.gateway.click(ButtonIds.Action.APPROVE, first.id(), AuthHarness.OTHER_DISCORD_ID).accepted());
+        assertTrue(h.sessions.isHeld(target.id));
+        assertTrue(h.events(AuthCompleteEvent.class).isEmpty());
+        assertTrue(h.gateway.click(ButtonIds.Action.APPROVE, next.id(), AuthHarness.DISCORD_ID).accepted());
+        h.scheduler.runPending();
+        assertFalse(h.sessions.isHeld(target.id));
+        assertEquals(1, h.events(AuthCompleteEvent.class).size());
+    }
+
+    @Test
+    void queuedApprovalCannotReleaseAReassignedLoginEvenIfTheBotGoesOffline() {
+        h.spec.onBotUnavailable = Settings.FailurePolicy.ALLOW;
+        h.apply();
+        TestPlayer target = h.player("Target");
+        h.link(target);
+        target.join();
+        online(target);
+        h.scheduler.runPending();
+        AuthSession first = h.sessions.byPlayer(target.id).get();
+        assertTrue(h.gateway.click(ButtonIds.Action.APPROVE, first.id(), AuthHarness.DISCORD_ID).accepted());
+
+        // Storage finishes before the server thread handles the click and the link notification.
+        h.gateway.setReady(false);
+        h.auth.link(target.id, target.name, AuthHarness.OTHER_DISCORD_ID).join();
+        assertEquals(AuthHarness.OTHER_DISCORD_ID, h.records.get(target.id).get().effectiveDiscordId());
+        assertTrue(h.sessions.isHeld(target.id));
+        h.scheduler.runPending();
+
+        assertTrue(h.sessions.isHeld(target.id));
+        assertEquals(AuthHarness.OTHER_DISCORD_ID, h.sessions.byPlayer(target.id).get().discordId());
+        assertTrue(h.events(AuthCompleteEvent.class).isEmpty());
     }
 
     @Test
