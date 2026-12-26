@@ -41,6 +41,23 @@ Verify each person's Discord ID and link their account **before** enabling the s
 
 Set `authentication-for-players.enabled` to `true`. Players run `/discord2fa enable` in Minecraft, then `/link code:<code>` in Discord. The code expires after five minutes by default. For private invitations, an admin in game can issue a [single-use link code](docs/guide.md#linking-accounts) even with self-service off.
 
+## Migrating from v3
+
+**No backup copy of `config.yml` is created automatically.** Stop the server and save the plugin folder, JAR and database before upgrading. Keep the same storage backend. Check `database-v3-pending.yml` for unresolved players before reopening. Follow the [migration and rollback guide](docs/guide.md#migrating-from-v3) for the import details.
+
+- The first login needs fresh verification. IP trust now expires after `auto-verification-hours` (24 by default). With `on-bot-unavailable` set to `DENY`, keep backup codes ready.
+- Review `rights-reached-console-command` before enabling penalties. The old `canceled-events.*.cancel: false` switches no longer disable restrictions. The legacy `code-lenght` spelling still works.
+- With `authentication-for-players.enabled` on, players use `/link` in Discord to complete enrolment. The LoginSecurity hook has been removed.
+- Existing scripts can keep using `/dca` and the v3 commands `addToVerifyList`, `removeFromVerifyList`, `verifyList`, `removeFromCheck`, `generateBackupCodes` and `reloadConfig`.
+
+### Behind BungeeCord or Velocity
+
+AuthMe's `Hooks.sendPlayerTo` can transfer players before verification finishes. Install Discord2FA on every backend, restrict direct connections and [check forwarding](docs/guide.md#behind-bungeecord-or-velocity).
+
+### Before reopening
+
+Test a staff login, a denial and a backup code. The [verification checklist](docs/guide.md#verifying-a-build) also covers invitations and removing an incorrect link.
+
 ## Compatibility and testing
 
 The plugin targets Java 8 bytecode. Use the Java version required by your Minecraft server. Folia is unsupported.
@@ -51,7 +68,7 @@ The plugin targets Java 8 bytecode. Use the Java version required by your Minecr
 | 1.20.4, 1.21.11 | 21 | Server startup and automated player sessions |
 | 26.3 | 25 | Server-side checks only |
 
-The local Paper runs use an offline bot and backup codes. [Simulated Discord tests](src/test/java/io/github/eylexlive/discord2fa/auth/EndToEndTest.java) cover linking and button responses with YAML storage. Live Discord verification is still pending for this snapshot.
+The local Paper runs use an offline bot and backup codes. On Paper 1.21.11 with AuthMe 6.0.1, we checked both registration and returning-player login. [Simulated Discord tests](src/test/java/io/github/eylexlive/discord2fa/auth/EndToEndTest.java) cover linking and button responses with YAML storage. Live Discord verification is still pending for this snapshot.
 
 The [Maven build](docs/guide.md#verifying-a-build) runs the tests, checks API compatibility across the six versions and inspects the packaged JAR. It downloads dependencies on the first run. No bot token is needed.
 
