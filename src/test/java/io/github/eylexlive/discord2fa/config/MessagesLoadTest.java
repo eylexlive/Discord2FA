@@ -116,7 +116,7 @@ class MessagesLoadTest {
         // Legacy placeholders continue to work in the shorter prompts.
         List<String> lines = m.lines(MessageKeys.CHALLENGE_START_BOTH, "seconds", "60");
         assertEquals(3, lines.size());
-        assertTrue(lines.get(0).contains("§b§lDiscord 2FA"), lines.toString());
+        assertTrue(lines.get(0).contains("§6§lDiscord 2FA"), lines.toString());
         assertTrue(lines.get(2).contains("60 seconds left"), lines.toString());
         assertEquals("§cInvalid code. §7Attempts remaining: §f4",
                 m.get(MessageKeys.CHALLENGE_WRONG_CODE, "attempts", "4"));
@@ -127,15 +127,30 @@ class MessagesLoadTest {
     @Test
     void loginRefreshKeepsCustomAndDisabledMessages(@TempDir Path dir) throws Exception {
         String text = "messages:\n  auth-command:\n    invalid-code-message: 'Try again (%rights%)'\n"
-                + "    backup-code-used: ''\nv4-messages:\n  title:\n    hold: '&6&lDiscord 2FA'\n"
+                + "    backup-code-used: ''\nv4-messages:\n  title:\n    hold: '&b&lDiscord &f&l2FA'\n"
                 + "    success: '&aCustom title'\n    success-subtitle: ''\n";
         Files.write(dir.resolve("config.yml"), text.getBytes(StandardCharsets.UTF_8));
         Messages m = Messages.load(dir.toFile(), plugin(), new LogCapture("hud").logger, false);
         assertEquals("Try again (3)", m.get(MessageKeys.CHALLENGE_WRONG_CODE, "attempts", "3"));
         assertEquals("", m.raw(MessageKeys.CHALLENGE_BACKUP_ACCEPTED));
-        assertEquals("&b&lDiscord &f&l2FA", m.raw(MessageKeys.TITLE_HOLD));
+        assertEquals("&6&lDiscord 2FA", m.raw(MessageKeys.TITLE_HOLD));
         assertEquals("&aCustom title", m.raw(MessageKeys.TITLE_SUCCESS));
         assertEquals("", m.raw(MessageKeys.TITLE_SUCCESS_SUBTITLE));
+        assertArrayEquals(text.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(dir.resolve("config.yml")));
+    }
+
+    @Test
+    void stockAquaAccentsBecomeGoldWithoutRecolouringCustomText(@TempDir Path dir) throws Exception {
+        String text = "v4-messages:\n  login:\n    countdown-bar: '&b&l2FA &8| &f%seconds%s &7left'\n"
+                + "  title:\n    hold-subtitle: '&fCheck your &bDiscord DMs'\n"
+                + "    success: '&bMy custom title'\n  help:\n    group-you: '&bYour commands'\n";
+        Files.write(dir.resolve("config.yml"), text.getBytes(StandardCharsets.UTF_8));
+        Messages m = Messages.load(dir.toFile(), plugin(), new LogCapture("palette").logger, false);
+        assertEquals("&6&lDiscord 2FA", m.raw(MessageKeys.TITLE_HOLD));
+        assertEquals("&fCheck your &6Discord DMs", m.raw(MessageKeys.TITLE_HOLD_SUBTITLE));
+        assertEquals("&bMy custom title", m.raw(MessageKeys.TITLE_SUCCESS));
+        assertEquals("&6Your commands", m.raw(MessageKeys.HELP_GROUP_YOU));
+        assertEquals("§6§l2FA §8| §f30s §7left", m.get(MessageKeys.CHALLENGE_COUNTDOWN_BAR, "seconds", "30"));
         assertArrayEquals(text.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(dir.resolve("config.yml")));
     }
 
@@ -295,7 +310,7 @@ class MessagesLoadTest {
         String text = bundledFile
                 .replace("command-option-description: 'The link code you were given in Minecraft'",
                         "command-option-description: 'The code shown in game by /discord2fa enable'")
-                .replace("    header: '&b&lDiscord 2FA &8| &f&lHelp'",
+                .replace("    header: '&6&lDiscord 2FA &8| &f&lHelp'",
                         "    header: '&8&m--------------------%nl%&6&lDiscord2FA&8&l -&f&l Help'")
                 .replace("    add: '&f/discord2fa add <player> [name] &8- &6turn on 2FA'",
                         "    add: '&f/discord2fa addToVerifyList <player> [discord id] &8- &6turn on 2FA for a player (no ID: a link code)'")

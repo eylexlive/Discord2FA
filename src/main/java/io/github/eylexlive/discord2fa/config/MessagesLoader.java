@@ -264,7 +264,6 @@ final class MessagesLoader {
         merge(m, MessageKeys.HELP_DISABLE, "&f/discord2fa disable &8- &6turn off Discord 2FA");
         merge(m, MessageKeys.HELP_AUTH, "&f/auth <code> &8- &6answer a login check (code or backup code)");
         merge(m, MessageKeys.HELP_CLICK_HINT, "&8Click a command to use it.");
-        merge(m, MessageKeys.TITLE_HOLD, "&6&lDiscord 2FA");
         merge(m, MessageKeys.TITLE_HOLD_SUBTITLE, "&fCheck your Discord messages");
         merge(m, MessageKeys.TITLE_HOLD_SUBTITLE_BACKUP, "&fUse /auth <backup code>");
         merge(m, MessageKeys.TITLE_SUCCESS, "&6&lDiscord 2FA");
@@ -280,6 +279,25 @@ final class MessagesLoader {
                 "&8&l- &6Approve or use &f/auth <backup code>&6: &f%seconds% left!");
         merge(m, MessageKeys.LOGIN_BACKUP_CODES_LEFT, "&8&l- &6Backup codes left: &f%count%");
         merge(m, MessageKeys.CHALLENGE_COUNTDOWN_SHORT, "&8&l- &f%seconds% left!");
+        // Restore the original gold accent on servers that loaded the aqua snapshot.
+        merge(m, MessageKeys.CHALLENGE_START_BOTH,
+                " &b&lDiscord 2FA &8| &fVerify your login%nl% &7We sent a code to your Discord DMs.%nl% &f/auth <code>&8 | &7%countdown% seconds left");
+        merge(m, MessageKeys.CHALLENGE_START_BUTTON,
+                "&b&lDiscord 2FA &8| &fVerify your login%nl% &7Press &aApprove &7in your Discord DMs within &f%countdown%s&7.");
+        merge(m, MessageKeys.CHALLENGE_COUNTDOWN_BAR, "&b&l2FA &8| &f%seconds%s &7left");
+        merge(m, MessageKeys.CHALLENGE_COUNTDOWN_SHORT, "&b%seconds% &7left");
+        merge(m, MessageKeys.LOGIN_REMINDER, "&b%seconds% left &8| &7Confirm your login in Discord.");
+        merge(m, MessageKeys.LOGIN_REMINDER_CODE, "&b%seconds% left &8| &7Enter &f/auth <code> &7from Discord.");
+        merge(m, MessageKeys.LOGIN_REMINDER_BOTH, "&b%seconds% left &8| &7Approve in Discord or use &f/auth <code>");
+        merge(m, MessageKeys.LOGIN_REMINDER_BACKUP, "&b%seconds% left &8| &7Use &f/auth <backup code>");
+        merge(m, MessageKeys.LOGIN_REMINDER_CHANNEL, "&b%seconds% left &8| &7Approve in the verification channel.");
+        merge(m, MessageKeys.LOGIN_REMINDER_LOCKED, "&b%seconds% left &8| &7Approve or use &f/auth <backup code>");
+        merge(m, MessageKeys.STATUS_HEADER, "&b&lDiscord 2FA &8| &f&lStatus");
+        merge(m, MessageKeys.HELP_HEADER, "&b&lDiscord 2FA &8| &f&lHelp");
+        merge(m, MessageKeys.HELP_GROUP_YOU, "&bYour commands");
+        merge(m, MessageKeys.TITLE_HOLD, "&b&lDiscord &f&l2FA");
+        merge(m, MessageKeys.TITLE_HOLD_SUBTITLE, "&fCheck your &bDiscord DMs");
+        merge(m, MessageKeys.TITLE_HOLD_SUBTITLE_BACKUP, "&fUse &b/auth <backup code>");
         SUPERSEDED_DEFAULTS = Collections.unmodifiableMap(m);
     }
 
