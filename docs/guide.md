@@ -108,7 +108,8 @@ Edit `plugins/Discord2FA/config.yml`. The [bundled file](../src/main/resources/c
 | `bot-token` | `Your token here.` | Bot credential. The default leaves the bot offline. |
 | `bot-activity.enabled` / `type` / `value` | `false` / `DEFAULT` / `Minecraft` | Bot presence. `DEFAULT` means playing. Also accepts `LISTENING`, `WATCHING`, `COMPETING`, `STREAMING` and `CUSTOM_STATUS`. |
 | `fallback-channel-id` | `''` | Channel for approval buttons if a login DM fails. Empty disables fallback. |
-| `logs.enabled` / `logs.admin-ids` | `true` / `[]` | Discord IDs that receive verification reports by DM. The v3 example ID is ignored. |
+| `logs.enabled` / `logs.admin-ids` | `true` / `[]` | Discord IDs that receive verification reports by DM. The v3 example ID is ignored in this list. |
+| `logs-dm-recipients` | `[]` | Additional verified Discord user IDs for admin DMs. The v3 example account must be listed here explicitly. Both lists respect `logs.enabled` and duplicate IDs receive one copy. |
 | `logs-channel-id` | `''` | Channel for the same reports. |
 | `log-events.*` | `true` | Toggles for `verified`, `wrong-code`, `attempts-exhausted` and `denied`. |
 | `bot-dm-pacing.interval-millis` / `max-in-flight` | `250` / `3` | Spacing between DM requests (100–5000 ms) and concurrency (1–10). |
@@ -149,7 +150,7 @@ Review inherited v3 actions before starting v4. `%player%` identifies the **acco
 | `reminder-interval-seconds` | `20` | Seconds between chat reminders (5–120). |
 | `titles` / `sounds` | `true` / `true` | Show verification titles and play success or error sounds. |
 
-On Paper 1.8.8, clients that keep sending position updates while seated can cause repeated seat creation. Set `hold-style: FREEZE` to avoid those extra entities.
+With `SIT`, a held player on Paper 1.8.8 can look around without walking away. Movement updates keep the same seat after spawning. An admin teleport moves the seat to the new location.
 
 Edit `messages.*` and `logs.player-*` for v3 texts, and `v4-messages.*` for new prompts, titles, formatting and buttons. The plugin understands colour codes, `%nl%` for line breaks and placeholders such as `%player%`, `%code%`, `%countdown%` and `%rights%`. Set a message to `''` to suppress it. A key with no value uses the default.
 
@@ -206,6 +207,35 @@ Run `mvn -B -ntp clean package` with JDK 17 and Maven 3.9. A first build needs n
 mvn -B -ntp -Dd2fa.log4j.jars=/path/to/log4j-api.jar:/path/to/log4j-core.jar clean package
 ```
 
+### Two-player Paper check
+
+Run this from the repository root after packaging the plugin. You need Python 3.9+, Node.js 22+, npm, the Java runtime for your Paper version and an initialized **test** directory for that same Paper build. Supply your own Paper JAR and a directory where you have accepted the Minecraft EULA. No Minecraft account, launcher or Discord credentials are needed.
+
+```sh
+npm ci --prefix tools/paper --ignore-scripts
+python3 tools/check-paper.py 1.21.11 /path/to/paper.jar /path/to/paper-test-directory
+```
+
+Use `--java /path/to/java` to select a different server JVM, or `--plugin /path/to/build.jar` to compare builds. The [runner](../tools/check-paper.py) copies only `eula.txt` and the runtime caches (`cache`, `libraries` and `versions`) to a temporary directory. It starts a fresh world on a loopback port, loads the packaged defaults and a synthetic YAML record, then shuts the server down and removes the temporary directory.
+
+Two [Mineflayer clients](../tools/paper/players.cjs) join the server. One tries to walk, chat and run a command before verification. The second measures movement and checks which messages were visible. The test also checks that walking keeps the same seat, a wrong code costs one attempt, a backup code restores walking, chat and commands and the spent code fails after reconnecting. A failed check exits with a non-zero status.
+
+This checks server behaviour with automated clients. It does not render the vanilla UI or contact Discord. Paper 26.3 is outside the pinned client's tested versions.
+
+### MySQL integration tests
+
+Run [the MySQL check](../tools/check-mysql.py) separately with Python 3.9+, Maven, a JDK, `mysqld` on your PATH and a local Connector/J JAR. Use an unprivileged account on macOS or Linux.
+
+```sh
+python3 tools/check-mysql.py /path/to/mysql-connector-j.jar
+```
+
+The runner starts a temporary MySQL instance on loopback with its own data directory and a generated test account requiring TLS. It creates four test databases and removes the instance afterwards. [The tests](../src/test/java/io/github/eylexlive/discord2fa/storage/SqlStorageMySqlIT.java) check v3 migration, early v4 schema upgrades and invitation persistence, one-time consumption of a backup code across two connection pools, and rollback after a failed write.
+
+We ran these tests with MySQL 26.10.0 and Connector/J 8.2.0 and 9.2.0. We also started Paper 1.21.11 twice against MySQL with its bundled 9.2.0 driver and checked that the imported link and backup codes survived the restart.
+
+### Live deployment checklist
+
 The Paper runs in the [compatibility table](../README.md#compatibility-and-testing) are separate from Maven. Use a private test server and a non-staff test account to check your deployment.
 
 1. Link the account, grant `discord2fa.alwaysask` and ensure `discord2fa.bypass` is absent. Reconnect. Verify that moving and chatting stay blocked until approval.
@@ -214,7 +244,7 @@ The Paper runs in the [compatibility table](../README.md#compatibility-and-testi
 4. Use a separate test account for an admin invitation. Redeem the code once with `/link`. Confirm that a second redemption fails. For a direct admin link, check that **This isn't me** removes the link and ends any waiting login.
 5. Check the console and log files for errors. Confirm that command logs mask `/auth` arguments before sharing any output.
 
-The current snapshot still needs a live Discord run. Test a real MySQL database, proxy network or Bedrock client separately if your deployment uses one.
+The current snapshot still needs a live Discord run. Test your own database settings, proxy network and Bedrock clients where applicable.
 
 ## Privacy
 

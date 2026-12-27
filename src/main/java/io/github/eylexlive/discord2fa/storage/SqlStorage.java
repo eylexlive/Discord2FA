@@ -65,8 +65,8 @@ import java.util.logging.Logger;
  *       thread {@code Discord2FA-sql} in call order. That gives call order, read-your-writes, the pre-init queue and
  *       per-instance atomicity of {@link #update} at once. Mutations additionally run in one transaction each, and
  *       {@link #update} / {@link #importLinks} read the row with {@code SELECT ... FOR UPDATE}, intended to keep
- *       two servers sharing the database from both consuming the same backup code (InnoDB row lock; not verified
- *       against a real server). Concurrent inserts of new rows from two servers may deadlock under InnoDB gap
+ *       two servers sharing the database from both consuming the same backup code. {@code SqlStorageMySqlIT}
+ *       checks this with two pools. Concurrent inserts of new rows may deadlock under InnoDB gap
  *       locks; the losing call then fails with a {@link StorageException} (fail closed, no retry).</li>
  *   <li><b>Bounded waits</b> (a hung call would block every later {@link #load}): Hikari {@code connectionTimeout}
  *       {@value #CONNECTION_TIMEOUT_MILLIS} ms, {@code setQueryTimeout(}{@value #QUERY_TIMEOUT_SECONDS}{@code )} on

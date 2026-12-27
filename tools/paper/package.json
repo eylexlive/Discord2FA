@@ -1,0 +1,11 @@
+{
+  "name": "discord2fa-paper-check",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.0"
+  }
+}

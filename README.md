@@ -68,7 +68,9 @@ The plugin targets Java 8 bytecode. Use the Java version required by your Minecr
 | 1.20.4, 1.21.11 | 21 | Server startup and automated player sessions |
 | 26.3 | 25 | Server-side checks only |
 
-The local Paper runs use an offline bot and backup codes. On Paper 1.21.11 with AuthMe 6.0.1, we checked both registration and returning-player login. [Simulated Discord tests](src/test/java/io/github/eylexlive/discord2fa/auth/EndToEndTest.java) cover linking and button responses with YAML storage. Live Discord verification is still pending for this snapshot.
+[Run a two-player Paper check](docs/guide.md#two-player-paper-check) with a temporary world and an offline bot. A second player observes movement and chat while the first completes verification and tries to reuse a spent backup code. The [MySQL integration tests](docs/guide.md#mysql-integration-tests) run separately on a disposable database.
+
+On Paper 1.21.11 with AuthMe 6.0.1, we checked both registration and returning-player login. [Simulated Discord tests](src/test/java/io/github/eylexlive/discord2fa/auth/EndToEndTest.java) cover account changes, notification routing and the seven-day link rejection window after a YAML restart. Live Discord verification is still pending for this snapshot.
 
 The [Maven build](docs/guide.md#verifying-a-build) runs the tests, checks API compatibility across the six versions and inspects the packaged JAR. It downloads dependencies on the first run. No bot token is needed.
 
