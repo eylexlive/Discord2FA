@@ -59,7 +59,7 @@ async function play () {
   const observer = await join('FreeTester')
   const linked = await join(player)
   const position = () => observer.bot.players[player]?.entity?.position
-  await expect(linked, /bot connection failed/i)
+  await expect(linked, /(?:Discord bot offline|bot connection failed)/i)
   await until(() => position() && linked.seats.size, 'the observer to see the seated player')
   await sleep(1000)
   // Legacy servers can replace the initial seat during the spawn teleport.
@@ -83,7 +83,7 @@ async function play () {
   console.log('PASS  Held player stayed within ' + moved.toFixed(2) + ' blocks on one seat. Chat and commands blocked.')
 
   await sleep(1300) // The server rate-limits consecutive code submissions.
-  await expect(linked, /used a backup code/i, '/auth ' + backup)
+  await expect(linked, /(?:signed in with|used) a backup code/i, '/auth ' + backup)
   await expect(linked, /Discord: enabled/i, '/discord2fa status')
   linked.bot.chat('afterCheck')
   await expect(observer, /afterCheck/)
@@ -109,7 +109,7 @@ async function play () {
   await until(() => !position(), 'the player to leave')
   await sleep(1500)
   const reconnect = await join(player)
-  await expect(reconnect, /bot connection failed/i)
+  await expect(reconnect, /(?:Discord bot offline|bot connection failed)/i)
   await expect(reconnect, /invalid code/i, '/auth ' + backup)
   await expect(reconnect, /verify your login first to use a command/i, '/discord2fa status')
   console.log('PASS  Rejoining required verification and the spent backup code was refused.')

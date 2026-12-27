@@ -100,7 +100,7 @@ class ChatStyleTest {
     }
 
     @Test
-    void theAuthHintOfTheUntouchedV3HoldTextIsClickableAndKeepsItsWords() {
+    void theLoginCommandIsClickableAndKeepsItsWords() {
         List<String> lines = m.lines(MessageKeys.CHALLENGE_START_CODE, "seconds", "60");
         ChatStyle.sendWithAuthHint(player, m, MessageKeys.CHALLENGE_START_CODE, "seconds", "60");
         assertEquals(1, spigot.lines.size(), "only the /auth line is a component line");
@@ -116,7 +116,7 @@ class ChatStyleTest {
             }
         }
         assertNotNull(authLine);
-        assertEquals(stripped(authLine), BaseComponent.toPlainText(line), "same words as the v3 line");
+        assertEquals(stripped(authLine), BaseComponent.toPlainText(line), "same words as the plain line");
         BaseComponent styled = null;
         BaseComponent after = null;
         for (int i = 0; i < line.length; i++) {
@@ -131,7 +131,7 @@ class ChatStyleTest {
         assertEquals("/auth <code>", BaseComponent.toPlainText(styled), "exactly the mention is clickable");
         assertNotNull(after);
         assertFalse(after.isUnderlined(), "the underline stops after the command");
-        assertEquals(ChatColor.GOLD, after.getColor(), "the rest keeps the v3 colour");
+        assertEquals(ChatColor.DARK_GRAY, after.getColor(), "the separator keeps its colour");
         assertEquals(lines.size() - 1, plain.size(), "the other lines unchanged as plain text");
     }
 

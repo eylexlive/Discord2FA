@@ -54,6 +54,12 @@ class MessagesLoadTest {
 
     // ------------------------------------------------------------------ v3 texts (spec A4 item 2, A4.1)
 
+    /** The only legacy keys whose stock values are upgraded in memory. */
+    private static final List<String> LOGIN_REFRESH = Java8.listOf(
+            MessageKeys.CHALLENGE_START_CODE, MessageKeys.CHALLENGE_COUNTDOWN, MessageKeys.CHALLENGE_WRONG_CODE,
+            MessageKeys.CHALLENGE_TIMEOUT_KICK, MessageKeys.CHALLENGE_CODE_ACCEPTED, MessageKeys.CHALLENGE_BACKUP_ACCEPTED,
+            MessageKeys.DISCORD_ADMIN_WRONG_CODE, MessageKeys.DISCORD_ADMIN_ATTEMPTS_EXHAUSTED);
+
     /** The v3 default config.yml, copied unchanged from legacy-v3 (test resource). */
     static String v3Text() throws Exception {
         return bundledText("fixtures/v3-config.yml");
@@ -61,18 +67,11 @@ class MessagesLoadTest {
 
     /**
      * The A4.1 corrections of v3 default texts: key, v3 fragment, v4 fragment (docs/v4-notes/A4.md, table (b)). Every
-     * other v3 text of the bundled file is the v3 text character for character.
+     * other v3 text outside LOGIN_REFRESH is kept character for character.
      */
     static final String[][] CORRECTIONS = {
-            {"messages.auth-message.format-1", "We are sent a code, please check your discord direct messages!.",
-                    "We sent a code, please check your discord direct messages!"},
-            {"messages.auth-message.format-1", "has not been sent,check", "has not been sent, check"},
-            {"messages.auth-message.format-2", "We are sent a code, please check your discord direct messages!.",
-                    "We sent a code, please check your discord direct messages!"},
-            {"messages.auth-message.format-2", "has not been sent,check", "has not been sent, check"},
             {"messages.auth-command.already-verified-message", "Your connect already verified!",
                     "Your connection is already verified!"},
-            {"messages.auth-command.invalid-code-message", "Invalid code,Left rights:", "Invalid code, Left rights:"},
             {"messages.discord2fa-command.help-message", "&f/discord2fa reloadConfig %nl% %nl%",
                     "&f/discord2fa reloadConfig %nl% &f/discord2fa status %nl% &f/discord2fa info <player> %nl%"
                             + " &f/discord2fa untrust <player> %nl% &f/discord2fa setup %nl% %nl%"},
@@ -95,33 +94,49 @@ class MessagesLoadTest {
         assertEquals(Java8.listOf(), log.warnings());
     }
 
-    /** A4 item 6: the real v3 default config.yml: every v3 text resolves to exactly the v3 default. */
+    /** A4 item 6: only known stock login texts change. The file stays byte-identical. */
     @Test
-    void v3DefaultConfigResolvesEveryV3KeyToTheExactV3Text(@TempDir Path dir) throws Exception {
+    void v3DefaultsKeepAllOtherLegacyTexts(@TempDir Path dir) throws Exception {
         byte[] v3 = v3Text().getBytes(StandardCharsets.UTF_8);
         Files.write(dir.resolve("config.yml"), v3);
         YamlConfiguration legacy = YamlFiles.parse(v3Text());
+        YamlConfiguration bundled = YamlFiles.parse(bundledText("config.yml"));
         LogCapture log = new LogCapture("m");
         Messages m = Messages.load(dir.toFile(), plugin(), log.logger, false);
         for (String key : MessageKeys.V3_TEXTS) {
             assertNotNull(legacy.getString(key), key);
             if (!MessageKeys.V3_UNUSED.contains(key)) { // the old Name#1234 chat flow: kept in the file, never shown
-                assertEquals(legacy.getString(key), m.raw(key), key);
+                assertEquals((LOGIN_REFRESH.contains(key) ? bundled : legacy).getString(key), m.raw(key), key);
             }
         }
         // the new texts are not in that file yet: they come from the bundled file, in memory
         assertEquals("&cServer closed or Discord2FA reloaded!", m.raw(MessageKeys.LOGIN_SHUTDOWN_KICK));
         assertArrayEquals(v3, Files.readAllBytes(dir.resolve("config.yml")), "Messages.load never writes");
         assertEquals(Java8.listOf(), log.warnings());
-        // rendered as v3 did: colours translated, %nl% splits, %countdown% filled
+        // Legacy placeholders continue to work in the shorter prompts.
         List<String> lines = m.lines(MessageKeys.CHALLENGE_START_BOTH, "seconds", "60");
-        assertEquals(" ", lines.get(0));
-        assertTrue(lines.get(1).contains("§f§lHEY! §6You must be authenticated to connect!"), lines.toString());
-        assertTrue(lines.stream().anyMatch(l -> l.contains("§6You have 60 seconds!")), lines.toString());
-        assertEquals("§8§l- §6Invalid code,Left rights:§f 4",
+        assertEquals(3, lines.size());
+        assertTrue(lines.get(0).contains("§b§lDiscord 2FA"), lines.toString());
+        assertTrue(lines.get(2).contains("60 seconds left"), lines.toString());
+        assertEquals("§cInvalid code. §7Attempts remaining: §f4",
                 m.get(MessageKeys.CHALLENGE_WRONG_CODE, "attempts", "4"));
-        assertEquals("> `Steve` entered wrong code! Left rights: 2",
+        assertEquals("> `Steve` entered an invalid code. Attempts remaining: 2",
                 m.plain(MessageKeys.DISCORD_ADMIN_WRONG_CODE, "player", "Steve", "attempts", "2"));
+    }
+
+    @Test
+    void loginRefreshKeepsCustomAndDisabledMessages(@TempDir Path dir) throws Exception {
+        String text = "messages:\n  auth-command:\n    invalid-code-message: 'Try again (%rights%)'\n"
+                + "    backup-code-used: ''\nv4-messages:\n  title:\n    hold: '&6&lDiscord 2FA'\n"
+                + "    success: '&aCustom title'\n    success-subtitle: ''\n";
+        Files.write(dir.resolve("config.yml"), text.getBytes(StandardCharsets.UTF_8));
+        Messages m = Messages.load(dir.toFile(), plugin(), new LogCapture("hud").logger, false);
+        assertEquals("Try again (3)", m.get(MessageKeys.CHALLENGE_WRONG_CODE, "attempts", "3"));
+        assertEquals("", m.raw(MessageKeys.CHALLENGE_BACKUP_ACCEPTED));
+        assertEquals("&b&lDiscord &f&l2FA", m.raw(MessageKeys.TITLE_HOLD));
+        assertEquals("&aCustom title", m.raw(MessageKeys.TITLE_SUCCESS));
+        assertEquals("", m.raw(MessageKeys.TITLE_SUCCESS_SUBTITLE));
+        assertArrayEquals(text.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(dir.resolve("config.yml")));
     }
 
     /** A4.1: the bundled default keeps every v3 text, except the listed corrections. */
@@ -139,7 +154,12 @@ class MessagesLoadTest {
             expected.put(c[0], before.replace(c[1], c[2]));
         }
         for (String key : MessageKeys.V3_TEXTS) {
-            assertEquals(expected.get(key), bundled.getString(key), key);
+            if (LOGIN_REFRESH.contains(key)) {
+                assertTrue(MessagesLoader.isSupersededDefault(key, expected.get(key)), key);
+                assertFalse(expected.get(key).equals(bundled.getString(key)), key);
+            } else {
+                assertEquals(expected.get(key), bundled.getString(key), key);
+            }
         }
     }
 
@@ -275,7 +295,7 @@ class MessagesLoadTest {
         String text = bundledFile
                 .replace("command-option-description: 'The link code you were given in Minecraft'",
                         "command-option-description: 'The code shown in game by /discord2fa enable'")
-                .replace("    header: '&8&m-----&r &6&lDiscord2FA&8&l -&f&l Help &8&m-----'",
+                .replace("    header: '&b&lDiscord 2FA &8| &f&lHelp'",
                         "    header: '&8&m--------------------%nl%&6&lDiscord2FA&8&l -&f&l Help'")
                 .replace("    add: '&f/discord2fa add <player> [name] &8- &6turn on 2FA'",
                         "    add: '&f/discord2fa addToVerifyList <player> [discord id] &8- &6turn on 2FA for a player (no ID: a link code)'")
@@ -301,10 +321,9 @@ class MessagesLoadTest {
         assertEquals("&f&n%text%", m.raw(MessageKeys.STYLE_COMMAND));
         assertTrue(log.text().contains("4 text(s) still had an older default"), log.text());
         assertTrue(log.text().contains(MessageKeys.DISCORD_COMMAND_OPTION_DESCRIPTION), log.text());
-        // never a v3 text, and every listed old default differs from the current one
+        // Only explicitly listed legacy keys, and no current defaults.
         for (java.util.Map.Entry<String, java.util.List<String>> e : MessagesLoader.SUPERSEDED_DEFAULTS.entrySet()) {
-            assertTrue(e.getKey().startsWith("v4-messages."), e.getKey());
-            assertFalse(MessageKeys.V3_TEXTS.contains(e.getKey()), e.getKey());
+            assertTrue(e.getKey().startsWith("v4-messages.") || LOGIN_REFRESH.contains(e.getKey()), e.getKey());
             assertFalse(e.getValue().contains(bundled.getString(e.getKey())), e.getKey());
         }
     }

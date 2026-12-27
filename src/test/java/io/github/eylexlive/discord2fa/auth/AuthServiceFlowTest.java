@@ -253,6 +253,20 @@ class AuthServiceFlowTest {
     }
 
     @Test
+    void backupLoginShowsOneConfirmationAndClearsTheCountdown() {
+        h.messages = A6FlowTest.bundled();
+        h.gateway.setReady(false);
+        TestPlayer p = playerWithBackup("ABCDEFGHJK");
+        p.join();
+        p.messages.clear();
+        p.auth("abcde-fghjk");
+        assertFalse(h.sessions.isHeld(p.id));
+        assertEquals(1, p.messages.stream().filter(line -> line.contains("Signed in with a backup code.")).count());
+        assertFalse(p.messages.stream().anyMatch(line -> line.contains("Login verified.")));
+        assertEquals("", h.platform.actionBars.get(h.platform.actionBars.size() - 1));
+    }
+
+    @Test
     void backupCodeIsConsumedBeforeRelease() {
         TestPlayer p = playerWithBackup("ABCDEFGHJK");
         p.join();

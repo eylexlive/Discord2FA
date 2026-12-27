@@ -197,8 +197,8 @@ class ConfigMigratorTest {
     @Test
     void keyMissingInsideASectionIsInsertedThereAndNothingElseMoves(@TempDir Path dir) throws Exception {
         String bundledText = MessagesLoadTest.bundledText("config.yml");
-        String kick = "  kick-message: '&cYou are kicked from the server because &fauth countdown time &cis reached!"
-                + " &cLeft rights&8:&f %rights%'\n";
+        String kick = "  kick-message: '" + YamlFiles.parse(bundledText).getString(MessageKeys.CHALLENGE_TIMEOUT_KICK)
+                + "'\n";
         assertTrue(bundledText.contains(kick), "fixture");
         String user = bundledText.replace(kick, "").replace("  denied: true\n", "");
         Files.write(dir.resolve("config.yml"), user.getBytes(StandardCharsets.UTF_8));
@@ -313,7 +313,7 @@ class ConfigMigratorTest {
                 "an empty password is empty, never 1234");
         Messages withDefaults = MessagesLoader.load(dir.toFile(), MessagesLoadTest.RESOURCES,
                 new LogCapture("m").logger, false);
-        assertTrue(withDefaults.raw(MessageKeys.CHALLENGE_TIMEOUT_KICK).contains("auth countdown time"),
+        assertTrue(withDefaults.raw(MessageKeys.CHALLENGE_TIMEOUT_KICK).contains("Login timed out."),
                 "in memory the empty text falls back to the default text");
         assertEquals(ConfigMigrator.Result.UNCHANGED, run(dir, new LogCapture("c")));
     }

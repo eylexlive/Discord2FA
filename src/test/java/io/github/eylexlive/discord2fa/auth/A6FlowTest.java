@@ -71,6 +71,38 @@ class A6FlowTest {
     }
 
     @Test
+    void successfulVerificationClearsTheCountdownOnceAndStopsUpdates() {
+        h.spec.mode = Settings.Mode.CODE;
+        h.apply();
+        TestPlayer p = h.player("Steve");
+        h.link(p);
+        p.join();
+        assertTrue(h.platform.actionBars.get(0).startsWith("[" + MessageKeys.CHALLENGE_COUNTDOWN_BAR + "]"));
+        p.auth(h.sessions.byPlayer(p.id).get().code());
+        h.seconds(2);
+        assertFalse(h.sessions.isHeld(p.id));
+        assertEquals(2, h.platform.actionBars.size());
+        assertEquals("", h.platform.actionBars.get(1));
+    }
+
+    @Test
+    void releaseLeavesDisabledOrExpiredActionBarsAlone() {
+        TestPlayer p = h.player("Steve");
+        h.link(p);
+        p.join();
+        h.clock.advanceMillis(4000L); // no countdown tick during a stalled server thread
+        assertTrue(h.auth.adminRelease(p.player, null));
+        assertEquals(1, h.platform.actionBars.size());
+
+        TestPlayer other = h.player("Alex");
+        h.messages = new Messages("en", java.util.Collections.singletonMap(MessageKeys.CHALLENGE_COUNTDOWN_BAR, ""));
+        h.link(other);
+        other.join();
+        assertTrue(h.auth.adminRelease(other.player, null));
+        assertEquals(1, h.platform.actionBars.size(), "no countdown was sent for Alex, so don't clear their bar");
+    }
+
+    @Test
     void compactWithoutAnActionBarCarriesTheSecondsAndAnnouncesTheEnd() {
         h.platform.missing.add(Capability.ACTION_BAR);
         h.gateway.setReady(false); // bot offline: backup codes only
@@ -261,17 +293,16 @@ class A6FlowTest {
         }
         assertTrue(shown.get(0).trim().isEmpty(), "the hold block is set off from the join messages");
         int wrong = indexOf(shown, "Invalid code");
-        int success = indexOf(shown, "Successfully authenticated");
-        int notice = indexOf(shown, "You have no backup codes");
-        int reminder = indexOf(shown, "40 seconds left!");
+        int success = indexOf(shown, "Login verified.");
+        int notice = indexOf(shown, "No backup codes left.");
+        int reminder = indexOf(shown, "40 seconds left");
         assertTrue(reminder > 0 && wrong > reminder && success > wrong && notice > success, shown.toString());
         for (int at : new int[] {reminder, wrong, success, notice}) {
             assertTrue(shown.get(at - 1).trim().isEmpty(), "one blank line before " + shown.get(at));
         }
         assertFalse(shown.get(indexOf(shown, "Or press Approve") - 1).trim().isEmpty(),
                 "no blank line inside the hold block");
-        assertTrue(shown.contains(" - Type /auth <code> from Discord: 40 seconds left!")
-                || shown.stream().anyMatch(s -> s.contains("Approve in Discord or type /auth <code>: 40 seconds left!")),
+        assertTrue(shown.stream().anyMatch(line -> line.contains("40 seconds left | Approve in Discord or use /auth <code>")),
                 shown.toString());
     }
 

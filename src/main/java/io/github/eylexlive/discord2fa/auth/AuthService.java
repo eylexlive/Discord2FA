@@ -1400,6 +1400,7 @@ public final class AuthService implements GatewayListener {
         Optional<AuthSession> replaced = sessions.register(session);
         cancelTimer(c);
         c.session = session;
+        c.countdownVisibleUntil = 0L;
         c.lastShown = -1L;
         c.backupPending = false;
         if (replaced.isPresent() && replaced.get() != session) {
@@ -1658,8 +1659,14 @@ public final class AuthService implements GatewayListener {
     private void actionBar(Connection c, AuthSession s, long seconds) {
         String text = messages.get().get(s.kind() == AuthSession.Kind.LINK_REQUIRED
                 ? MessageKeys.LINK_COUNTDOWN_BAR : MessageKeys.CHALLENGE_COUNTDOWN_BAR, "seconds", String.valueOf(seconds));
-        if (!text.isEmpty()) {
-            safely(() -> platform.sendActionBar(c.player, text));
+        c.countdownVisibleUntil = 0L;
+        if (!text.isEmpty() && platform.has(io.github.eylexlive.discord2fa.compat.Capability.ACTION_BAR)) {
+            safely(() -> {
+                if (platform.sendActionBar(c.player, text)) {
+                    // The client fades a single action bar after 60 ticks. Never clear an expired countdown.
+                    c.countdownVisibleUntil = clock.millis() + 3000L;
+                }
+            });
         }
     }
 
@@ -1698,6 +1705,11 @@ public final class AuthService implements GatewayListener {
         safely(() -> seat.stand(player));
         cancelTimer(c);
         c.backupPending = false;
+        // Clear before other plugins receive AuthCompleteEvent and may display their own action bars.
+        if (c.session == s && clock.millis() < c.countdownVisibleUntil && player.isOnline()) {
+            c.countdownVisibleUntil = 0L;
+            safely(() -> platform.sendActionBar(player, ""));
+        }
         removeSession(c, s);
         c.verified = true;
         if (method != null) {
@@ -1717,9 +1729,6 @@ public final class AuthService implements GatewayListener {
         ChatSpacing.begin(player, "success"); // A6.1: the result is its own block
         if (messageKey != null) {
             m.send(player, messageKey, placeholders);
-        }
-        if (method == AuthCompleteEvent.Method.BACKUP_CODE) {
-            m.send(player, MessageKeys.CHALLENGE_CODE_ACCEPTED); // v3: "backup code used", then the success text
         }
         if (proven) {
             successFeedback(player); // A6.4: title and sound where the server has them
@@ -3750,6 +3759,8 @@ public final class AuthService implements GatewayListener {
         /** A5.1.6: the request of this session went to the fallback channel, not to the DMs. */
         private volatile AuthSession channelSession;
         private long lastShown = -1L;
+        /** Set only after a successful countdown send for the current hold. Server thread only. */
+        private long countdownVisibleUntil;
         /** A6 follow-up: {@link #join} is deciding this connection inside {@code PlayerJoinEvent}. */
         private boolean inJoinEvent;
         /** A6 follow-up: the start block waiting for the join broadcast, and the chat queued behind it. */

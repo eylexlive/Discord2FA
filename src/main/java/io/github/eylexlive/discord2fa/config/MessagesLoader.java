@@ -105,7 +105,7 @@ final class MessagesLoader {
                 sections.add(key);
                 v = null;
             }
-            if (v != null && isSupersededDefault(key, text(v))) {
+            if (v != null && bundled.isString(key) && isSupersededDefault(key, text(v))) {
                 superseded.add(key);
                 v = null; // still an older shipped default: the current default applies (file untouched)
             }
@@ -126,14 +126,14 @@ final class MessagesLoader {
                     + " text is used.");
         }
         if (!superseded.isEmpty()) {
-            logger.info(FILE + ": " + superseded.size() + " text(s) still had an older default of Discord2FA 4 and"
+            logger.info(FILE + ": " + superseded.size() + " text(s) still had an older default of Discord2FA and"
                     + " use the current default (the file is not changed): " + String.join(", ", superseded));
         }
         return out;
     }
 
     /**
-     * Follow-up 22 Nov: Discord2FA 4 texts (never v3 texts, A4.1) whose shipped default changed after an earlier v4
+     * Shipped messages whose default changed after an earlier
      * build had already written the old default into a server's {@code config.yml} ({@link ConfigMigrator} adds
      * missing texts). A value equal to such an older default is treated as untouched, so the current default
      * applies (e.g. the {@code /link} option description pushed to Discord, the shortened help lines); a text the
@@ -202,6 +202,84 @@ final class MessagesLoader {
         merge(m, MessageKeys.HELP_BACKUP, "&f/discord2fa generateBackupCodes &8- &6new backup codes");
         // 24 Nov: a username may end with a dot ("name...." read badly)
         merge(m, MessageKeys.ADMIN_SEARCHING, "&8&l- &6Searching Discord for &f%query%&6...");
+        // Player HUD refresh. Only exact shipped values qualify, including the original v3 login prompts.
+        String previousPrompt = " %nl% &8&l- &f&lHEY! &6You must be authenticated to connect! %nl% %nl%"
+                + " &8&l- &6We sent a code, please check your discord direct messages! %nl%"
+                + " &8&l- &6If the code has not been sent, check your direct message settings and try again. %nl%"
+                + " &8&l- &6/auth <code> &6to authenticate yourself. %nl% &8&l- ";
+        String v3Prompt = previousPrompt.replace("We sent", "We are sent").replace("messages!", "messages!.")
+                .replace("sent, check", "sent,check");
+        for (String prompt : new String[] {previousPrompt, v3Prompt}) {
+            merge(m, MessageKeys.CHALLENGE_START_CODE, prompt + "&6You have %countdown% seconds! %nl%");
+            merge(m, MessageKeys.CHALLENGE_COUNTDOWN, prompt + "&f%seconds% left! %nl%");
+        }
+        merge(m, MessageKeys.CHALLENGE_WRONG_CODE, "&8&l- &6Invalid code, Left rights:&f %rights%");
+        merge(m, MessageKeys.CHALLENGE_WRONG_CODE, "&8&l- &6Invalid code,Left rights:&f %rights%");
+        merge(m, MessageKeys.CHALLENGE_CODE_ACCEPTED,
+                "&8&l- &6Successfully authenticated with your Discord account. Thanks for keeping your"
+                        + " account secure.");
+        merge(m, MessageKeys.CHALLENGE_BACKUP_ACCEPTED, "&8&l- &6You have used a backup code!");
+        merge(m, MessageKeys.CHALLENGE_TIMEOUT_KICK,
+                "&cYou are kicked from the server because &fauth countdown time &cis reached! &cLeft"
+                        + " rights&8:&f %rights%");
+        merge(m, MessageKeys.DISCORD_ADMIN_WRONG_CODE, "> `%player%` entered wrong code! Left rights: %left%");
+        merge(m, MessageKeys.DISCORD_ADMIN_ATTEMPTS_EXHAUSTED, "> `%player%` reached the right limit!");
+        merge(m, MessageKeys.CHALLENGE_START_BUTTON,
+                "%nl% &8&l- &f&lHEY! &6You must be authenticated to connect! %nl% %nl% &8&l- &6We sent a"
+                        + " login request, please check your discord direct messages! %nl% &8&l- &6Press &aApprove"
+                        + " &6there to authenticate yourself. %nl% &8&l- &6You have %countdown% seconds! %nl%");
+        merge(m, MessageKeys.CHALLENGE_START_LOCKED,
+                "%nl% &8&l- &f&lHEY! &6You must be authenticated to connect! %nl% %nl% &8&l- &6Too many"
+                        + " wrong codes were entered for this account, codes are locked for a while. %nl% &8&l-"
+                        + " &6Press &aApprove &6in your discord direct messages or use &f/auth <backup code>&6. %nl%"
+                        + " &8&l- &6You have %countdown% seconds! %nl%");
+        merge(m, MessageKeys.CHALLENGE_COUNTDOWN_BAR, "&6Verify your login: &f%seconds%s");
+        merge(m, MessageKeys.CHALLENGE_ATTEMPTS_EXHAUSTED_KICK,
+                "&cYou are kicked from the server because you &freached the right limit&c!");
+        merge(m, MessageKeys.CHALLENGE_BOT_UNAVAILABLE,
+                "&8&l- &cThe bot connection failed, so no code can be sent!%nl%&8&l- &6Use &f/auth <backup"
+                        + " code> &6to authenticate yourself, or join again later.");
+        merge(m, MessageKeys.LOGIN_APPROVE_HINT, "&8&l- &6Or press &aApprove &6in that Discord message.");
+        merge(m, MessageKeys.LOGIN_AFTER_LOGIN_PLUGIN,
+                "&8&l- &6Password accepted. Now confirm this login with Discord, step 2 of 2.");
+        merge(m, MessageKeys.BACKUP_NO_CODES_NOTICE,
+                "&8&l- &6You have no backup codes. Type &f/discord2fa backup &6to get some, so you can"
+                        + " still log in when Discord is not available.");
+        merge(m, MessageKeys.BACKUP_NO_CODES_NOTICE_CLICK, "&8&l- &6You have no backup codes yet.");
+        merge(m, MessageKeys.STATUS_HEADER, "&6&lDiscord2FA&8&l -&f&l Status");
+        merge(m, MessageKeys.STATUS_LINKED, "&8&l- &6Discord: &aenabled &f(%discord%)");
+        merge(m, MessageKeys.STATUS_LINKED_DISCORDSRV,
+                "&8&l- &6Discord: &aenabled through DiscordSRV &f(%discord%)");
+        merge(m, MessageKeys.STATUS_NOT_LINKED, "&8&l- &6Discord: &cnot enabled &f- type /discord2fa enable");
+        merge(m, MessageKeys.STATUS_NOT_LINKED_ADMIN,
+                "&8&l- &6Discord: &cnot enabled &f- ask an administrator to add you");
+        merge(m, MessageKeys.STATUS_TRUSTED_IP, "&8&l- &6Trusted IP until: &f%until%");
+        merge(m, MessageKeys.STATUS_NO_TRUSTED_IP, "&8&l- &6Trusted IP: &fnone");
+        merge(m, MessageKeys.STATUS_BACKUP_CODES, "&8&l- &6Backup codes left: &f%count%");
+        merge(m, MessageKeys.HELP_HEADER, "&8&m-----&r &6&lDiscord2FA&8&l -&f&l Help &8&m-----");
+        merge(m, MessageKeys.HELP_GROUP_YOU, "&6Your commands:");
+        merge(m, MessageKeys.HELP_ENABLE, "&f/discord2fa enable &8- &6turn on Discord 2FA for your account");
+        merge(m, MessageKeys.HELP_STATUS, "&f/discord2fa status &8- &6your 2FA, trusted IP and backup codes");
+        merge(m, MessageKeys.HELP_BACKUP, "&f/discord2fa backup &8- &6new backup codes");
+        merge(m, MessageKeys.HELP_DISABLE, "&f/discord2fa disable &8- &6turn off Discord 2FA");
+        merge(m, MessageKeys.HELP_AUTH, "&f/auth <code> &8- &6answer a login check (code or backup code)");
+        merge(m, MessageKeys.HELP_CLICK_HINT, "&8Click a command to use it.");
+        merge(m, MessageKeys.TITLE_HOLD, "&6&lDiscord 2FA");
+        merge(m, MessageKeys.TITLE_HOLD_SUBTITLE, "&fCheck your Discord messages");
+        merge(m, MessageKeys.TITLE_HOLD_SUBTITLE_BACKUP, "&fUse /auth <backup code>");
+        merge(m, MessageKeys.TITLE_SUCCESS, "&6&lDiscord 2FA");
+        merge(m, MessageKeys.TITLE_SUCCESS_SUBTITLE, "&aLogin confirmed");
+        merge(m, MessageKeys.LOGIN_REMINDER, "&8&l- &6Confirm the login in Discord: &f%seconds% left!");
+        merge(m, MessageKeys.LOGIN_REMINDER_CODE, "&8&l- &6Type &f/auth <code> &6from Discord: &f%seconds% left!");
+        merge(m, MessageKeys.LOGIN_REMINDER_BOTH,
+                "&8&l- &6Approve in Discord or type &f/auth <code>&6: &f%seconds% left!");
+        merge(m, MessageKeys.LOGIN_REMINDER_BACKUP, "&8&l- &6Use &f/auth <backup code>&6: &f%seconds% left!");
+        merge(m, MessageKeys.LOGIN_REMINDER_CHANNEL,
+                "&8&l- &6Approve in the verification channel: &f%seconds% left!");
+        merge(m, MessageKeys.LOGIN_REMINDER_LOCKED,
+                "&8&l- &6Approve or use &f/auth <backup code>&6: &f%seconds% left!");
+        merge(m, MessageKeys.LOGIN_BACKUP_CODES_LEFT, "&8&l- &6Backup codes left: &f%count%");
+        merge(m, MessageKeys.CHALLENGE_COUNTDOWN_SHORT, "&8&l- &f%seconds% left!");
         SUPERSEDED_DEFAULTS = Collections.unmodifiableMap(m);
     }
 
@@ -219,7 +297,7 @@ final class MessagesLoader {
     /** @return true if {@code value} is an older shipped default of {@code key} (see {@link #SUPERSEDED_DEFAULTS}) */
     static boolean isSupersededDefault(String key, String value) {
         List<String> old = SUPERSEDED_DEFAULTS.get(key);
-        return old != null && value != null && old.contains(value.trim());
+        return old != null && value != null && old.contains(key.startsWith("v4-messages.") ? value.trim() : value);
     }
 
     private static String text(Object v) {

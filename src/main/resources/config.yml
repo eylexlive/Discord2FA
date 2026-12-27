@@ -39,8 +39,8 @@ authentication-for-players:
 logs:
   enabled: true
   player-authenticated: '> `%player%''s` account was authenticated.'
-  player-entered-wrong-code: '> `%player%` entered wrong code! Left rights: %left%'
-  player-reached-limit: '> `%player%` reached the right limit!'
+  player-entered-wrong-code: '> `%player%` entered an invalid code. Attempts remaining: %left%'
+  player-reached-limit: '> `%player%` ran out of login attempts.'
   admin-ids: []
 
 canceled-events:
@@ -74,37 +74,17 @@ canceled-events:
 messages:
   auto-verify-success-message: '&8&l- &6Automatic verification successful!'
   discord-message: 'Your auth code: %code%'
-  kick-message: '&cYou are kicked from the server because &fauth countdown time &cis reached! &cLeft rights&8:&f %rights%'
+  kick-message: '&cLogin timed out.%nl%&7Reconnect to try again. Attempts remaining: &f%rights%'
   msg-send-failed: '&8&l- &6Error while sending message to your Discord!'
   auth-message:
-    format-1: ' %nl%
-    &8&l- &f&lHEY! &6You must be authenticated to connect!
-    %nl% %nl%
-    &8&l- &6We sent a code, please check your discord direct messages!
-    %nl%
-    &8&l- &6If the code has not been sent, check your direct message settings and try again.
-    %nl%
-    &8&l- &6/auth <code> &6to authenticate yourself.
-    %nl%
-    &8&l- &6You have %countdown% seconds!
-    %nl%'
-    format-2: ' %nl%
-    &8&l- &f&lHEY! &6You must be authenticated to connect!
-     %nl% %nl%
-    &8&l- &6We sent a code, please check your discord direct messages!
-    %nl%
-    &8&l- &6If the code has not been sent, check your direct message settings and try again.
-    %nl%
-    &8&l- &6/auth <code> &6to authenticate yourself.
-    %nl%
-    &8&l- &f%seconds% left!
-    %nl%'
+    format-1: ' &b&lDiscord 2FA &8| &fVerify your login%nl% &7We sent a code to your Discord DMs.%nl% &f/auth <code>&8 | &7%countdown% seconds left'
+    format-2: ' &7Check your Discord DMs for the code.%nl% &f/auth <code>&8 | &7%seconds% left'
   auth-command:
     help-message: '&8&l- &6/auth <code>'
     already-verified-message: '&8&l- &6Your connection is already verified!'
-    invalid-code-message: '&8&l- &6Invalid code, Left rights:&f %rights%'
-    auth-success-message: '&8&l- &6Successfully authenticated with your Discord account. Thanks for keeping your account secure.'
-    backup-code-used: '&8&l- &6You have used a backup code!'
+    invalid-code-message: '&cInvalid code. &7Attempts remaining: &f%rights%'
+    auth-success-message: '&aLogin verified.'
+    backup-code-used: '&aSigned in with a backup code.'
   discord2fa-command:
     help-message: '
     &8&m--------------------
@@ -390,43 +370,27 @@ v4-messages:
     concurrent-pending: '&cThis account is already waiting for a Discord confirmation!%nl%&fIf that login is yours, finish it first. If it is not, press Deny in Discord.'
     recently-denied: '&cA login of this account from your address was denied in Discord!%nl%&fTry again in %minutes% minute(s) or ask an administrator.'
     too-many-requests: '&cToo many unconfirmed logins of this account from your address!%nl%&fTry again in %minutes% minute(s).'
-    button-message: ' %nl%
-      &8&l- &f&lHEY! &6You must be authenticated to connect!
-      %nl% %nl%
-      &8&l- &6We sent a login request, please check your discord direct messages!
-      %nl%
-      &8&l- &6Press &aApprove &6there to authenticate yourself.
-      %nl%
-      &8&l- &6You have %countdown% seconds!
-      %nl%'
-    locked-message: ' %nl%
-      &8&l- &f&lHEY! &6You must be authenticated to connect!
-      %nl% %nl%
-      &8&l- &6Too many wrong codes were entered for this account, codes are locked for a while.
-      %nl%
-      &8&l- &6Press &aApprove &6in your discord direct messages or use &f/auth <backup code>&6.
-      %nl%
-      &8&l- &6You have %countdown% seconds!
-      %nl%'
-    countdown-bar: '&6Verify your login: &f%seconds%s'
-    attempts-exhausted-kick: '&cYou are kicked from the server because you &freached the right limit&c!'
+    button-message: ' &b&lDiscord 2FA &8| &fVerify your login%nl% &7Press &aApprove &7in your Discord DMs within &f%countdown%s&7.'
+    locked-message: ' &eLogin codes are locked temporarily.%nl% &7Press &aApprove &7in Discord or use &f/auth <backup code>&7.%nl% &f%countdown% seconds left'
+    countdown-bar: '&b&l2FA &8| &f%seconds%s &7left'
+    attempts-exhausted-kick: '&cToo many incorrect codes.%nl%&7Try again later.'
     denied-kick: '&cThis login was denied in Discord!%nl%&fIf it was not you, change your password.'
     backup-failed-kick: '&cYour backup code could not be confirmed!%nl%&fJoin again and try once more.'
     released-by-admin: '&8&l- &6An administrator removed you from the check.'
-    bot-unavailable: '&8&l- &cThe bot connection failed, so no code can be sent!%nl%&8&l- &6Use &f/auth <backup code> &6to authenticate yourself, or join again later.'
+    bot-unavailable: '&eDiscord bot offline.%nl%&7Use &f/auth <backup code> &7or try again later.'
     too-fast: '&8&l- &6Please wait a second before entering another code.'
     discordsrv-unavailable: '&cYour Discord link comes from DiscordSRV, and DiscordSRV is not available right now!%nl%&fPlease try again in a minute.'
-    after-login-plugin: '&8&l- &6Password accepted. Now confirm this login with Discord, step 2 of 2.'
-    approve-hint: '&8&l- &6Or press &aApprove &6in that Discord message.'
-    countdown-short: '&8&l- &f%seconds% left!'
+    after-login-plugin: '&aPassword accepted. &7Step 2 of 2: verify with Discord.'
+    approve-hint: '&7Or press &aApprove &7in Discord.'
+    countdown-short: '&b%seconds% &7left'
     nothing-to-verify: '&8&l- &6There is nothing to verify: Discord 2FA is not enabled for you.'
-    backup-codes-left: '&8&l- &6Backup codes left: &f%count%'
-    reminder: '&8&l- &6Confirm the login in Discord: &f%seconds% left!'
-    reminder-code: '&8&l- &6Type &f/auth <code> &6from Discord: &f%seconds% left!'
-    reminder-both: '&8&l- &6Approve in Discord or type &f/auth <code>&6: &f%seconds% left!'
-    reminder-backup: '&8&l- &6Use &f/auth <backup code>&6: &f%seconds% left!'
-    reminder-channel: '&8&l- &6Approve in the verification channel: &f%seconds% left!'
-    reminder-locked: '&8&l- &6Approve or use &f/auth <backup code>&6: &f%seconds% left!'
+    backup-codes-left: '&7Backup codes left: &f%count%'
+    reminder: '&b%seconds% left &8| &7Confirm your login in Discord.'
+    reminder-code: '&b%seconds% left &8| &7Enter &f/auth <code> &7from Discord.'
+    reminder-both: '&b%seconds% left &8| &7Approve in Discord or use &f/auth <code>'
+    reminder-backup: '&b%seconds% left &8| &7Use &f/auth <backup code>'
+    reminder-channel: '&b%seconds% left &8| &7Approve in the verification channel.'
+    reminder-locked: '&b%seconds% left &8| &7Approve or use &f/auth <backup code>'
   delivery:
     no-mutual-guild: '&8&l- &fYou are not in any Discord server with the bot. Join one, then log in again.'
     dms-closed: '&8&l- &fYour direct messages are closed. Allow direct messages from server members in Discord, then log in again.'
@@ -467,7 +431,7 @@ v4-messages:
     footer: '&8&l- &6Every code works once. Keep them somewhere safe; older codes no longer work.'
     needs-verification: '&8&l- &6New backup codes need a Discord confirmation of this login first!'
     not-linked: '&8&l- &6Backup codes need 2FA to be enabled!'
-    no-codes-notice: '&8&l- &6You have no backup codes. Type &f/discord2fa backup &6to get some, so you can still log in when Discord is not available.'
+    no-codes-notice: '&eNo backup codes left. &7Use &f/discord2fa backup &7to get more.'
     console-refused: '&cBackup codes are shown only in game: the console is written to the server log.'
     confirm-sent: '&8&l- &6Please confirm the new backup codes in your Discord direct messages!'
     confirm-denied: '&8&l- &6The new backup codes were not confirmed in Discord. Your old codes still work.'
@@ -477,17 +441,17 @@ v4-messages:
     offer: '&8&l- &6Type &f/discord2fa backup &6now to get backup codes, so you can still log in when Discord is not available.'
     admin-generated: '&8&l- &6An administrator made new backup codes for you. Your old codes no longer work.'
     confirm-replace-click: '&8&l- &6You still have &f%count% &6unused backup codes.'
-    no-codes-notice-click: '&8&l- &6You have no backup codes yet.'
+    no-codes-notice-click: '&eNo backup codes left.'
     offer-click: '&8&l- &6For when Discord is down:'
   status:
-    header: '&6&lDiscord2FA&8&l -&f&l Status'
-    linked: '&8&l- &6Discord: &aenabled &f(%discord%)'
-    linked-discordsrv: '&8&l- &6Discord: &aenabled through DiscordSRV &f(%discord%)'
-    not-linked: '&8&l- &6Discord: &cnot enabled &f- type /discord2fa enable'
-    trusted-ip: '&8&l- &6Trusted IP until: &f%until%'
-    no-trusted-ip: '&8&l- &6Trusted IP: &fnone'
-    backup-codes: '&8&l- &6Backup codes left: &f%count%'
-    not-linked-admin: '&8&l- &6Discord: &cnot enabled &f- ask an administrator to add you'
+    header: '&b&lDiscord 2FA &8| &f&lStatus'
+    linked: '&7Discord: &aEnabled &8| &f%discord%'
+    linked-discordsrv: '&7Discord: &aEnabled via DiscordSRV &8| &f%discord%'
+    not-linked: '&7Discord: &cDisabled &8| &f/discord2fa enable'
+    trusted-ip: '&7Trusted IP until: &f%until%'
+    no-trusted-ip: '&7Trusted IP: &fNone'
+    backup-codes: '&7Backup codes left: &f%count%'
+    not-linked-admin: '&7Discord: &cDisabled &8| &7Ask an admin to enable it.'
   admin:
     add-checking: '&8&l- &6Checking the Discord user...'
     add-bot-unavailable: '&8&l- &6The bot is offline, so the Discord user cannot be checked. Try again later.'
@@ -665,12 +629,12 @@ v4-messages:
   # page when there is more than one. click-hint comes under every page for
   # players who can click ('' = none).
   help:
-    header: '&8&m-----&r &6&lDiscord2FA&8&l -&f&l Help &8&m-----'
+    header: '&b&lDiscord 2FA &8| &f&lHelp'
     footer: '&8&m--------------------'
     group-players: '&6Players:'
     group-logins: '&6Logins:'
     group-server: '&6Server:'
-    group-you: '&6Your commands:'
+    group-you: '&bYour commands'
     add: '&f/discord2fa add <player> [name] &8- &6turn on 2FA'
     remove: '&f/discord2fa remove <player> &8- &6turn off 2FA'
     list: '&f/discord2fa list [page] &8- &6players with 2FA, link codes'
@@ -680,12 +644,12 @@ v4-messages:
     backup-other: '&f/discord2fa backup <player> &8- &6new codes'
     setup: '&f/discord2fa setup &8- &6check the bot and the setup'
     reload: '&f/discord2fa reload &8- &6reload config.yml'
-    enable: '&f/discord2fa enable &8- &6turn on Discord 2FA for your account'
+    enable: '&f/discord2fa enable &8| &7Set up 2FA'
     enable-admin: '&8&l- &6Ask an administrator to turn on Discord 2FA for you.'
-    status: '&f/discord2fa status &8- &6your 2FA, trusted IP and backup codes'
-    backup: '&f/discord2fa backup &8- &6new backup codes'
-    disable: '&f/discord2fa disable &8- &6turn off Discord 2FA'
-    auth: '&f/auth <code> &8- &6answer a login check (code or backup code)'
+    status: '&f/discord2fa status &8| &7Check your account'
+    backup: '&f/discord2fa backup &8| &7Get new backup codes'
+    disable: '&f/discord2fa disable &8| &7Turn off 2FA'
+    auth: '&f/auth <code>&8 | &7Use a login or backup code'
     hover-run: 'Click to run it'
     hover-suggest: 'Click to put it in the chat box'
     extra-admin: '&8&l- &6More: &finfo, untrust, setup&6. Add by Discord name or link code.'
@@ -693,7 +657,7 @@ v4-messages:
     page: '&8&l- &6Page &f%page%/%pages%'
     next: '&6Next: &f/discord2fa help %page%'
     previous: '&6Back: &f/discord2fa help %page%'
-    click-hint: '&8Click a command to use it.'
+    click-hint: '&7Click a command to use it.'
   # How clickable things look (players who can click; everyone else gets the
   # plain text that says what to type). The *-click texts above are shown
   # instead of the plain ones when a button follows. %text% is the command,
@@ -728,8 +692,8 @@ v4-messages:
     command-list: '&f%text%'
   # Titles (see titles:). An empty text shows no title.
   title:
-    hold: '&6&lDiscord 2FA'
-    hold-subtitle: '&fCheck your Discord messages'
-    hold-subtitle-backup: '&fUse /auth <backup code>'
-    success: '&6&lDiscord 2FA'
-    success-subtitle: '&aLogin confirmed'
+    hold: '&b&lDiscord &f&l2FA'
+    hold-subtitle: '&fCheck your &bDiscord DMs'
+    hold-subtitle-backup: '&fUse &b/auth <backup code>'
+    success: '&a&lVerified'
+    success-subtitle: '&fWelcome back!'

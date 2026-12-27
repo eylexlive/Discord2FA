@@ -157,7 +157,7 @@ class A6FollowUpTest {
                 "button start: the text alone");
         p.messages.clear();
         h.seconds(10); // V3 reminder at 50 s: button-message + the countdown line (no action bar)
-        String countdown = lineWith(p, "50 seconds left!");
+        String countdown = lineWith(p, "50 seconds left");
         assertNotNull(countdown, p.messages.toString());
         assertEquals(1, indent(countdown), "aligned with button-message");
         assertEquals(indent(lineWith(p, "Press Approve")), indent(countdown));
@@ -190,7 +190,7 @@ class A6FollowUpTest {
                 "locked start: the text alone (no approve hint)");
         p.messages.clear();
         h.seconds(10);
-        assertEquals(1, indent(lineWith(p, "50 seconds left!")), p.messages.toString());
+        assertEquals(1, indent(lineWith(p, "50 seconds left")), p.messages.toString());
     }
 
     @Test
@@ -202,14 +202,14 @@ class A6FollowUpTest {
         TestPlayer p = h.player("Steve");
         h.link(p);
         p.join();
-        assertEquals(0, indent(lineWith(p, "60 seconds left!")), "bundled bot-unavailable: no indent, none added");
+        assertEquals(0, indent(lineWith(p, "60 seconds left")), "bundled bot-unavailable: no indent, none added");
 
         h.messages = texts(MessageKeys.CHALLENGE_BOT_UNAVAILABLE, " &8&l- &cNo bot!%nl% &8&l- &6Use &f/auth"
                 + " <backup code>&6.");
         TestPlayer q = h.player("Alex");
         h.link(q);
         q.join();
-        assertEquals(1, indent(lineWith(q, "60 seconds left!")), "an owner's indented text: aligned " + q.messages);
+        assertEquals(1, indent(lineWith(q, "60 seconds left")), "an owner's indented text: aligned " + q.messages);
     }
 
     @Test
@@ -315,7 +315,7 @@ class A6FollowUpTest {
         assertEquals(JOIN_LINE, shown.get(0));
         assertTrue(ChatSpacing.isBlank(shown.get(1)), "one blank line after the join line: " + shown);
         assertFalse(ChatSpacing.isBlank(shown.get(2)), "exactly one: " + shown);
-        assertTrue(ChatColor.stripColor(shown.get(2)).contains("HEY!"), shown.toString());
+        assertTrue(ChatColor.stripColor(shown.get(2)).contains("Discord 2FA |"), shown.toString());
         assertEquals(1, h.platform.titles.size(), "title with the text");
         assertTrue(indexOf(shown, "Or press Approve") > 2);
     }
@@ -333,9 +333,9 @@ class A6FollowUpTest {
         h.scheduler.runPending(); // the report's hop back to the server thread runs before the deferred text
         p.player.sendMessage(JOIN_LINE);
         p.afterJoinBroadcast();
-        int hey = indexOf(p.messages, "HEY!");
+        int prompt = indexOf(p.messages, "Discord 2FA |");
         int closed = indexOf(p.messages, "direct messages are closed");
-        assertTrue(hey > 0 && closed > hey, "start block first, then the report: " + p.messages);
+        assertTrue(prompt > 0 && closed > prompt, "start block first, then the report: " + p.messages);
         assertTrue(ChatSpacing.isBlank(p.messages.get(closed - 2)), "the report is its own block: " + p.messages);
         assertEquals(1, countText(p, "direct messages are closed"), "reported once");
     }
@@ -354,9 +354,9 @@ class A6FollowUpTest {
         h.gateway.completePendingSends(); // ... then the result arrives before the next tick
         h.scheduler.runPending();
         p.afterJoinBroadcast();
-        int hey = indexOf(p.messages, "HEY!");
+        int prompt = indexOf(p.messages, "Discord 2FA |");
         int closed = indexOf(p.messages, "direct messages are closed");
-        assertTrue(hey >= 0 && closed > hey, p.messages.toString());
+        assertTrue(prompt >= 0 && closed > prompt, p.messages.toString());
     }
 
     @Test
@@ -371,7 +371,7 @@ class A6FollowUpTest {
         h.scheduler.runPending();
         p.afterJoinBroadcast();
         assertFalse(h.sessions.isHeld(p.id));
-        assertEquals(-1, indexOf(p.messages, "HEY!"), "the start text is dropped: " + p.messages);
+        assertEquals(-1, indexOf(p.messages, "Discord 2FA |"), "the start text is dropped: " + p.messages);
         assertTrue(p.messages.contains(h.messages.get(MessageKeys.CHALLENGE_APPROVED)), "the success text: " + p.messages);
         assertEquals(1, h.platform.titles.size(), "only the success title, not the hold title: " + h.platform.titles);
     }
@@ -400,11 +400,11 @@ class A6FollowUpTest {
         joinEventOnly(p);
         p.player.sendMessage(JOIN_LINE);
         h.auth.submitCode(p.player, "000000");
-        int hey = indexOf(p.messages, "HEY!");
+        int prompt = indexOf(p.messages, "Discord 2FA |");
         int wrong = indexOf(p.messages, "Invalid code");
-        assertTrue(hey > 0 && wrong > hey, p.messages.toString());
+        assertTrue(prompt > 0 && wrong > prompt, p.messages.toString());
         p.afterJoinBroadcast();
-        assertEquals(1, countText(p, "HEY!"), "sent once");
+        assertEquals(1, countText(p, "Discord 2FA |"), "sent once");
     }
 
     @Test
@@ -433,7 +433,7 @@ class A6FollowUpTest {
         TestPlayer again = h.samePlayerAgain(p);
         again.preLogin();
         h.auth.begin(again.player); // an administrator / API start: no join line to wait for
-        assertTrue(indexOf(again.messages, "HEY!") >= 0, "sent in the same call: " + again.messages);
+        assertTrue(indexOf(again.messages, "Discord 2FA |") >= 0, "sent in the same call: " + again.messages);
     }
 
     private static int countText(TestPlayer p, String part) {

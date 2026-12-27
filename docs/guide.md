@@ -152,6 +152,8 @@ Review inherited v3 actions before starting v4. `%player%` identifies the **acco
 
 With `SIT`, a held player on Paper 1.8.8 can look around without walking away. Movement updates keep the same seat after spawning. An admin teleport moves the seat to the new location.
 
+On upgrade, the plugin recognises earlier stock login, title, status and help messages and uses the new wording in memory. It leaves the text in your file intact. Custom wording and explicitly disabled messages are preserved. Backup logins use `messages.auth-command.backup-code-used` as their single confirmation. Code and button logins use `messages.auth-command.auth-success-message`.
+
 Edit `messages.*` and `logs.player-*` for v3 texts, and `v4-messages.*` for new prompts, titles, formatting and buttons. The plugin understands colour codes, `%nl%` for line breaks and placeholders such as `%player%`, `%code%`, `%countdown%` and `%rights%`. Set a message to `''` to suppress it. A key with no value uses the default.
 
 `messages.auth-message.format-1` controls the first prompt. `format-2` controls the repeated v3 reminder. With `COMPACT`, players see the full prompt once and shorter reminders afterwards. Paper 1.8.8 uses chat for the countdown. Newer versions also have an action bar. Clients without clickable chat receive instructions in plain text.
