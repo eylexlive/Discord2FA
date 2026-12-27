@@ -2,6 +2,7 @@
 
 // Called by check-paper.py against its own disposable loopback server.
 const assert = require('node:assert/strict')
+const { writeFileSync } = require('node:fs')
 const { setTimeout: sleep } = require('node:timers/promises')
 const mineflayer = require('mineflayer')
 
@@ -35,6 +36,14 @@ async function join (name) {
   bot.on('messagestr', text => messages.push(text))
   bot.on('mount', () => {
     if (bot.vehicle) seats.add(bot.vehicle.id)
+  })
+  // Mineflayer 4.39 listens on the protocol client, but the bot emits entityGone.
+  // Some Paper versions remove the seat without a separate detach packet.
+  bot.on('entityGone', entity => {
+    if (entity && bot.vehicle?.id === entity.id) {
+      bot.vehicle = null
+      bot.emit('dismount', entity)
+    }
   })
   await until(() => ready, name + ' to spawn', 30000)
   return { bot, messages, seats }
@@ -79,6 +88,16 @@ async function play () {
   linked.bot.chat('afterCheck')
   await expect(observer, /afterCheck/)
   await until(() => !linked.bot.vehicle && position(), 'the verified player to dismount')
+  // Mineflayer suspends physics on mount until the next server position packet.
+  let ticking = false
+  linked.bot.once('physicsTick', () => { ticking = true })
+  await sleep(350)
+  if (!ticking) {
+    console.log('INFO  Requesting a same-position update to resume Mineflayer physics.')
+    writeFileSync('resume-physics', '', { flag: 'wx' })
+    await until(() => ticking, 'Mineflayer physics to resume')
+    await sleep(500)
+  }
   const released = position().clone()
   linked.bot.setControlState('forward', true)
   await until(() => position() && released.distanceTo(position()) > 2, 'the observer to see the verified player walk')

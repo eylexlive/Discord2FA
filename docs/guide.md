@@ -220,6 +220,8 @@ Use `--java /path/to/java` to select a different server JVM, or `--plugin /path/
 
 Two [Mineflayer clients](../tools/paper/players.cjs) join the server. One tries to walk, chat and run a command before verification. The second measures movement and checks which messages were visible. The test also checks that walking keeps the same seat, a wrong code costs one attempt, a backup code restores walking, chat and commands and the spent code fails after reconnecting. A failed check exits with a non-zero status.
 
+Mineflayer 4.39 sometimes pauses physics after the server removes a seat. Once the client has seen the seat disappear and verified chat works, the runner can request a same-position teleport to resume physics. The observer then checks that the player walks more than two blocks from that position.
+
 This checks server behaviour with automated clients. It does not render the vanilla UI or contact Discord. Paper 26.3 is outside the pinned client's tested versions.
 
 ### MySQL integration tests

@@ -70,6 +70,29 @@ players:
 """)
 
 
+def play(root, port, version, server):
+    command = ["node", str(TOOLS / "paper" / "players.cjs"), str(port), version, PLAYER, BACKUP]
+    marker = root / "resume-physics"
+    with subprocess.Popen(command, cwd=root) as clients:
+        try:
+            deadline = time.monotonic() + 95
+            while clients.poll() is None:
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(command, 95)
+                if marker.exists():
+                    marker.unlink()
+                    # After the seat disappears, some clients need a position update
+                    # to resume physics. Keep the player at the same coordinates.
+                    server.stdin.write(f"minecraft:tp {PLAYER} {PLAYER}\n".encode())
+                    server.stdin.flush()
+                time.sleep(0.1)
+            if clients.returncode:
+                raise SystemExit(clients.returncode)
+        finally:
+            if clients.poll() is None:
+                clients.kill()
+
+
 def run(root, args):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -88,8 +111,7 @@ def run(root, args):
                     break
                 if "Done (" in text and "[Discord2FA] Discord2FA " in text and "enabled: storage YAML" in text:
                     print(f"Paper {args.version} ready on loopback. Testing player actions.", flush=True)
-                    subprocess.run(["node", str(TOOLS / "paper" / "players.cjs"), str(port),
-                                    args.version, PLAYER, BACKUP], check=True, timeout=95)
+                    play(root, port, args.version, server)
                     return
                 time.sleep(0.5)
             raise RuntimeError("Paper or Discord2FA failed to start. Check the Java version and Paper cache.\n"
