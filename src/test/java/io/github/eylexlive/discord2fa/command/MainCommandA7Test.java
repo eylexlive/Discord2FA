@@ -2,6 +2,7 @@ package io.github.eylexlive.discord2fa.command;
 
 import io.github.eylexlive.discord2fa.auth.AuthService;
 import io.github.eylexlive.discord2fa.compat.ChatStyle;
+import io.github.eylexlive.discord2fa.compat.Clickable;
 import io.github.eylexlive.discord2fa.config.MessageKeys;
 import io.github.eylexlive.discord2fa.config.Messages;
 import io.github.eylexlive.discord2fa.core.ChatWidth;
@@ -10,6 +11,7 @@ import io.github.eylexlive.discord2fa.core.MemberPick;
 import io.github.eylexlive.discord2fa.discord.MemberSearch;
 import io.github.eylexlive.discord2fa.discord.UserLookup;
 import io.github.eylexlive.discord2fa.storage.PlayerRecord;
+import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -241,9 +244,6 @@ class MainCommandA7Test {
         assertTrue(ChatWidth.of(m.get(MessageKeys.ADMIN_ADD_PROMPT_CLICK)) + link <= ChatWidth.CHAT);
         assertTrue(ChatWidth.of(m.get(MessageKeys.ADMIN_PICK_FOOTER)) + link <= ChatWidth.CHAT);
         int undo = ChatWidth.of(" " + ChatStyle.buttonText(m, MessageKeys.BUTTON_UNDO));
-        // ADMIN_LINKED with a 32-character username and a 20-digit id may wrap before [Undo] (documented in A7.md)
-        assertTrue(ChatWidth.of(m.get(MessageKeys.ADMIN_LINKED, "discord_name", "alice", "text",
-                " (123456789012345678)")) + undo <= ChatWidth.CHAT);
         for (String key : new String[] {MessageKeys.ADMIN_ANNOUNCE_SELF_LINK, MessageKeys.ADMIN_ANNOUNCE_CODE_LINK,
                 MessageKeys.ADMIN_ANNOUNCE_LINK}) {
             List<String> lines = m.lines(key, "player", "Sixteen_Chars_Nm", "admin", "Sixteen_Chars_Nm",
@@ -262,6 +262,43 @@ class MainCommandA7Test {
                 m.get(MessageKeys.BUTTON_USE_NAME, "text", "sixteen_chars_nm"))) <= ChatWidth.CHAT);
         List<String> none = m.lines(MessageKeys.ADMIN_SEARCH_NONE, "query", "abcdefghijklmnopqrstuvwxyz012345");
         assertTrue(ChatWidth.of(none.get(none.size() - 1)) + link <= ChatWidth.CHAT);
+    }
+
+    @Test
+    void longDiscordNamesKeepTheFullIdAndUndoTogetherWithoutChangingPlainOutput() {
+        Messages m = CommandHarness.messages("en");
+        String player = "Sixteen_Chars_Nm";
+        String name = "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
+        String id = "12345678901234567890";
+        Clickable.Part undo = AuthService.undoButton(m, player, id);
+        List<String> plain = m.lines(MessageKeys.ADMIN_LINKED, "discord_name", name, "text", " (" + id + ")");
+        assertEquals(plain, MainCommand.linkedLines(m, name, id, null), "console and non-clickable chat");
+        List<String> lines = MainCommand.linkedLines(m, name, id, undo);
+        assertEquals(2, lines.size());
+        assertEquals(ChatColor.stripColor(plain.get(0)), ChatColor.stripColor(String.join(" ", lines)));
+        assertEquals(ChatColor.WHITE + "(" + id + ")", lines.get(1));
+        assertTrue(ChatWidth.of(lines.get(0)) <= ChatWidth.CHAT);
+        assertTrue(ChatWidth.of(lines.get(1)) + ChatWidth.of(" " + undo.text()) <= ChatWidth.CHAT);
+        assertEquals("suggest", undo.clickKind());
+        assertEquals("/discord2fa remove " + player + " " + id, undo.clickValue());
+
+        List<String> shortName = MainCommand.linkedLines(m, "alice", ID1, undo);
+        assertEquals(m.lines(MessageKeys.ADMIN_LINKED, "discord_name", "alice", "text", " (" + ID1 + ")"), shortName);
+        assertTrue(ChatWidth.of(shortName.get(0)) + ChatWidth.of(" " + undo.text()) <= ChatWidth.CHAT);
+        assertEquals(m.lines(MessageKeys.ADMIN_LINKED, "discord_name", id, "text", ""),
+                MainCommand.linkedLines(m, id, id, undo), "ID-only lookup");
+    }
+
+    @Test
+    void customLinkedMessageKeepsItsLayoutAndCanStillBeDisabled() {
+        String name = "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
+        Clickable.Part undo = AuthService.undoButton(CommandHarness.messages("en"), "Target", ID1);
+        for (String template : Arrays.asList("", "Account %discord_name%", "%text% = %discord_name%",
+                "Line one%nl%Linked @%discord_name%%text%", "Account @%discord_name%%text% confirmed")) {
+            Messages custom = new Messages("en", Collections.singletonMap(MessageKeys.ADMIN_LINKED, template));
+            assertEquals(custom.lines(MessageKeys.ADMIN_LINKED, "discord_name", name, "text", " (" + ID1 + ")"),
+                    MainCommand.linkedLines(custom, name, ID1, undo), template);
+        }
     }
 
     @Test

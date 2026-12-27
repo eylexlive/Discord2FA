@@ -72,6 +72,7 @@ import static org.mockito.Mockito.when;
 class EndToEndTest {
 
     static final String DISCORD_ID = "123456789012345678";
+    static final String LOG_CHANNEL = "423456789012345678";
     static final String IP = "203.0.113.7";
     static final String OTHER_IP = "198.51.100.20";
 
@@ -418,25 +419,73 @@ class EndToEndTest {
     }
 
     @Test
-    void rejectingAnAdminLinkAfterReopeningYamlEndsThePendingLogin() throws Exception {
-        boot();
+    void rejectingAnAdminLinkExactlySevenDaysLaterEndsThePendingLoginAfterRestart() throws Exception {
         Session alex = new Session("Alex", IP);
-        settle();
-        assertNull(auth.adminLink(alex.id, alex.name, DISCORD_ID, "alex", console).get(5, TimeUnit.SECONDS).failure);
-        settle();
-        String button = gateway.notices.get(0)[2];
-        assertNotNull(onDisk(alex.id).linkRef());
-        auth.shutdown();
-        storage.close();
-        boot();
+        String button = reopenWithAdminLink(alex, Duration.ofDays(7));
         assertTrue(alex.join().allowed());
         assertTrue(sessions.isHeld(alex.id));
-        assertTrue(gateway.clickNotMe(button, DISCORD_ID).accepted());
+        ButtonResponse reply = gateway.clickNotMe(button, DISCORD_ID);
+        assertTrue(reply.accepted());
+        assertTrue(reply.messageText().startsWith("[" + MessageKeys.DISCORD_NOT_ME_DONE + "]"));
         settle();
         assertTrue(alex.kickedWith(MessageKeys.LINK_NOT_ME_KICK));
         assertFalse(sessions.isHeld(alex.id));
         assertFalse(events.stream().anyMatch(AuthCompleteEvent.class::isInstance));
         assertFalse(storage.load(alex.id).get(5, TimeUnit.SECONDS).map(PlayerRecord::isLinked).orElse(false));
+        assertChannelEvents(MessageKeys.DISCORD_LOG_ADMIN_LINK, MessageKeys.DISCORD_LOG_NOT_ME);
+    }
+
+    @Test
+    void oneMillisecondPastSevenDaysTheNoticeExpiresWithoutDisturbingTheLogin() throws Exception {
+        Session alex = new Session("Alex", IP);
+        String button = reopenWithAdminLink(alex, Duration.ofDays(7).plusMillis(1));
+        assertTrue(alex.join().allowed());
+        String pending = sessionOf(alex);
+        ButtonResponse reply = gateway.clickNotMe(button, DISCORD_ID);
+        assertTrue(reply.accepted());
+        assertTrue(reply.messageText().startsWith("[" + MessageKeys.DISCORD_NOT_ME_EXPIRED + "]"));
+        settle();
+        assertEquals(DISCORD_ID, onDisk(alex.id).discordId());
+        assertChannelEvents(MessageKeys.DISCORD_LOG_ADMIN_LINK);
+        assertTrue(sessions.isHeld(alex.id));
+        assertTrue(gateway.click(ButtonIds.Action.APPROVE, pending, DISCORD_ID).accepted());
+        settle();
+        assertFalse(sessions.isHeld(alex.id));
+        assertEquals(AuthCompleteEvent.Method.BUTTON, last(AuthCompleteEvent.class).getMethod());
+    }
+
+    @Test
+    void redeemingAnInvitationDuringLoginNotifiesBothAccountsAndMovesTheApproval() throws Exception {
+        Session alex = new Session("Alex", IP);
+        String oldButton = reopenWithAdminLink(alex, Duration.ofHours(1));
+        assertTrue(alex.join().allowed());
+        String first = sessionOf(alex);
+        String code = LinkRequests.display(linkRequests.createAdmin(alex.id, alex.name, Duration.ofHours(24)));
+        String nextId = AuthHarness.OTHER_DISCORD_ID;
+        String reply = gateway.listener().onLinkCommand(code, nextId, "newname").get(5, TimeUnit.SECONDS);
+        settle();
+        assertTrue(reply.startsWith("[" + MessageKeys.DISCORD_LINK_SUCCESS + "]"), reply);
+        assertTrue(gateway.calls(FakeGateway.Kind.DM).stream().anyMatch(call -> nextId.equals(call.target())
+                && call.text().startsWith("[" + MessageKeys.DISCORD_LINK_TEST_DM + "]")));
+        assertTrue(gateway.calls(FakeGateway.Kind.DM).stream().anyMatch(call -> DISCORD_ID.equals(call.target())
+                && call.text().startsWith("[" + MessageKeys.DISCORD_LINK_REPLACED + "]")));
+        String next = sessionOf(alex);
+        assertNotNull(first);
+        assertNotNull(next);
+        assertNotEquals(first, next);
+        assertTrue(gateway.calls(FakeGateway.Kind.APPROVAL).stream().anyMatch(call -> nextId.equals(call.target())
+                && next.equals(call.sessionId())));
+
+        ButtonResponse stale = gateway.clickNotMe(oldButton, DISCORD_ID);
+        assertTrue(stale.messageText().startsWith("[" + MessageKeys.DISCORD_NOT_ME_INVALID + "]"));
+        settle();
+        assertEquals(nextId, onDisk(alex.id).discordId());
+        assertChannelEvents(MessageKeys.DISCORD_LOG_ADMIN_LINK, MessageKeys.DISCORD_LOG_CODE_LINK);
+        assertTrue(sessions.isHeld(alex.id));
+        assertTrue(gateway.click(ButtonIds.Action.APPROVE, next, nextId).accepted());
+        settle();
+        assertFalse(sessions.isHeld(alex.id));
+        assertEquals(AuthCompleteEvent.Method.BUTTON, last(AuthCompleteEvent.class).getMethod());
     }
 
     /** A self-link proves the Discord account in this connection: backup codes right away. */
@@ -510,13 +559,41 @@ class EndToEndTest {
 
     // ------------------------------------------------------------------ helpers
 
+    String reopenWithAdminLink(Session player, Duration age) throws Exception {
+        apply(LOG_CHANNEL);
+        boot();
+        settle();
+        assertNull(auth.adminLink(player.id, player.name, DISCORD_ID, "alex", console).get(5, TimeUnit.SECONDS).failure);
+        settle();
+        String button = gateway.notices.get(0)[2];
+        assertNotNull(onDisk(player.id).linkRef());
+        auth.shutdown();
+        storage.close();
+        clock.advance(age);
+        boot();
+        return button;
+    }
+
+    void assertChannelEvents(String... keys) {
+        List<FakeGateway.Call> calls = gateway.calls(FakeGateway.Kind.ADMIN);
+        assertEquals(keys.length, calls.size(), calls.toString());
+        for (int i = 0; i < keys.length; i++) {
+            assertEquals("|" + LOG_CHANNEL, calls.get(i).target(), "channel only, no admin DMs");
+            assertTrue(calls.get(i).text().startsWith("[" + keys[i] + "]"), calls.get(i).text());
+        }
+    }
+
     void apply() {
+        apply("");
+    }
+
+    void apply(String logsChannel) {
         Settings d = Settings.defaults();
         settings = new Settings(d.language(), "Test Server", d.bot(),
                 new Settings.Verification(mode, 60, maxAttempts, 30, onFailCommands), 6,
                 new Settings.TrustedIp(true, 24), Settings.FailurePolicy.DENY, Settings.FailurePolicy.DENY,
                 new Settings.Linking(true, 5), false, false,
-                new Settings.Notifications(Java8.listOf(), "", true, true, true, true),
+                new Settings.Notifications(Java8.listOf(), logsChannel, true, true, true, true),
                 new Settings.StorageSettings(Settings.StorageType.YAML, 5, d.storage().mysql()),
                 d.allowedCommands(), Settings.HoldStyle.SIT, false, false);
     }

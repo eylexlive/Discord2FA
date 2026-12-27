@@ -373,6 +373,33 @@ class SettingsLoadTest {
     }
 
     @Test
+    void explicitDmRecipientsAreMergedOnceAndCanBeRevokedOnReload() throws Exception {
+        YamlConfiguration c = bundled();
+        String legacy = ConfigKeys.V3_DEFAULT_ADMIN_ID;
+        String other = "123456789012345678";
+        c.set(ConfigKeys.NOTIFICATIONS_ADMIN_IDS, Java8.listOf("<@!" + legacy + ">", other));
+        c.set(ConfigKeys.NOTIFICATIONS_DM_RECIPIENTS, Java8.listOf(legacy, "<@" + other + ">", legacy));
+        LogCapture log = new LogCapture("s");
+        assertEquals(Java8.listOf(other, legacy), Settings.load(c, log.logger).notifications().adminIds());
+        assertTrue(log.warnings().isEmpty(), log.text());
+        c.set(ConfigKeys.LOGS_ENABLED, false);
+        assertFalse(Settings.load(c, log.logger).notifications().hasRecipients());
+        c.set(ConfigKeys.LOGS_ENABLED, true);
+        c.set(ConfigKeys.NOTIFICATIONS_DM_RECIPIENTS, Java8.listOf());
+        assertEquals(Java8.listOf(other), Settings.load(c, log.logger).notifications().adminIds());
+    }
+
+    @Test
+    void explicitRecipientsValidateIdsAndReportTheCorrectKey() throws Exception {
+        YamlConfiguration c = bundled();
+        c.set(ConfigKeys.NOTIFICATIONS_DM_RECIPIENTS, Java8.listOf("invalid", "123456789012345678"));
+        LogCapture log = new LogCapture("s");
+        assertEquals(Java8.listOf("123456789012345678"), Settings.load(c, log.logger).notifications().adminIds());
+        assertEquals(1, log.warnings().size(), log.text());
+        assertTrue(log.warnings().get(0).contains(ConfigKeys.NOTIFICATIONS_DM_RECIPIENTS), log.text());
+    }
+
+    @Test
     void logsDisabledMeansNoRecipients() throws Exception {
         YamlConfiguration c = YamlFiles.parse(bundledConfig().replace("admin-ids: []", "admin-ids: ['123456789012345678']"));
         c.set(ConfigKeys.NOTIFICATIONS_CHANNEL_ID, "223456789012345678");

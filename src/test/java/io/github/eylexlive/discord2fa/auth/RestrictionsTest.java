@@ -1,6 +1,7 @@
 package io.github.eylexlive.discord2fa.auth;
 
 import io.github.eylexlive.discord2fa.auth.AuthHarness.TestPlayer;
+import io.github.eylexlive.discord2fa.compat.Capability;
 import io.github.eylexlive.discord2fa.compat.Platform;
 import io.github.eylexlive.discord2fa.config.MessageKeys;
 import io.github.eylexlive.discord2fa.core.AuthSession;
@@ -316,6 +317,51 @@ class RestrictionsTest {
         PlayerMoveEvent freeWalk = new PlayerMoveEvent(free.player, from, new Location(world, 20, 64, 20, 0f, 0f));
         restrictions.onMove(freeWalk);
         assertEquals(20, freeWalk.getTo().getX(), 1e-9);
+    }
+
+    @Test
+    void legacyMountedMoveIsCancelledWithoutTeleportingTheRider() {
+        h.platform.missing.add(Capability.ADD_PASSENGER);
+        hold(held, AuthSession.Kind.CHALLENGE);
+        h.seat.sit(held.player);
+        Entity stand = h.platform.vehicleOf(held.player);
+        Location from = new Location(world, 10.5, 64, 10.5);
+        PlayerMoveEvent look = new PlayerMoveEvent(held.player, from, new Location(world, 10.5, 64, 10.5, 90f, 30f));
+        restrictions.onMove(look);
+        assertFalse(look.isCancelled(), "rotation alone still passes");
+
+        PlayerMoveEvent walk = new PlayerMoveEvent(held.player, from, new Location(world, 11.5, 64, 10.5, 45f, 10f));
+        restrictions.onMove(walk);
+        assertTrue(walk.isCancelled(), "setTo alone triggers a teleport on legacy servers");
+        assertEquals(10.5, walk.getTo().getX(), 1e-9, "the destination stays blocked even if uncancelled");
+        assertSame(stand, h.platform.vehicleOf(held.player));
+
+        h.platform.dropPassenger(stand);
+        PlayerMoveEvent fall = new PlayerMoveEvent(held.player, from, new Location(world, 10.5, 63, 10.5, 45f, 10f));
+        restrictions.onMove(fall);
+        assertFalse(fall.isCancelled(), "a tracked but dismounted player gets the normal correction");
+        assertEquals(64, fall.getTo().getY(), 1e-9);
+        assertEquals(45f, fall.getTo().getYaw(), 1e-6);
+    }
+
+    @Test
+    void legacyAdminTeleportStillReplacesTheSeatAtTheDestination() {
+        h.platform.missing.add(Capability.ADD_PASSENGER);
+        hold(held, AuthSession.Kind.LINK_REQUIRED);
+        h.seat.sit(held.player);
+        Entity original = h.platform.vehicleOf(held.player);
+        Location destination = new Location(world, 100, 70, 0);
+        PlayerTeleportEvent teleport = new PlayerTeleportEvent(held.player, new Location(world, 0, 64, 0),
+                destination, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        restrictions.onTeleport(teleport);
+        assertFalse(teleport.isCancelled());
+        restrictions.onTeleportDone(teleport);
+        assertFalse(h.seat.hasStand(held.player));
+        assertFalse(h.seat.isSeat(original));
+        when(held.player.getLocation()).thenReturn(destination);
+        h.scheduler.tick(1);
+        assertTrue(h.seat.isSeated(held.player));
+        assertEquals(2, h.platform.spawned.size());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.eylexlive.discord2fa.auth;
 
+import io.github.eylexlive.discord2fa.compat.Capability;
 import io.github.eylexlive.discord2fa.compat.Platform;
 import io.github.eylexlive.discord2fa.config.MessageKeys;
 import io.github.eylexlive.discord2fa.config.Messages;
@@ -305,7 +306,7 @@ public final class Restrictions implements Listener {
 
     /**
      * Movement that changes the block (x, y, z or world) is turned back to the old position; head rotation passes
-     * ({@code setTo(from + new yaw/pitch)} instead of a cancel, which would snap the head back too).
+     * unchanged. For a blocked move, keep the new yaw and pitch in the corrected destination.
      */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onMove(PlayerMoveEvent event) {
@@ -323,7 +324,12 @@ public final class Restrictions implements Listener {
         back.setYaw(to.getYaw());
         back.setPitch(to.getPitch());
         event.setTo(back);
-        if (dismountSupport == Platform.DismountSupport.NONE && isSeatedKind(kind)) {
+        // Legacy CraftBukkit handles a changed destination by teleporting the player, ejecting them
+        // and forcing a new seat. A cancelled move corrects the passenger without that teleport.
+        // Keep the corrected destination too, in case another listener uncancels the move.
+        if (!platform.has(Capability.ADD_PASSENGER) && seat.isSeated(player)) {
+            event.setCancelled(true);
+        } else if (dismountSupport == Platform.DismountSupport.NONE && isSeatedKind(kind)) {
             seat.sit(player);
         }
         blocked(player, kind, false, true, null); // a CHALLENGE player is not told (v3 had no movement text)

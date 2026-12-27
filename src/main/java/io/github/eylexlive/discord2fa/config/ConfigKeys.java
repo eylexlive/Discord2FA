@@ -92,6 +92,8 @@ public final class ConfigKeys {
     public static final String DISCORDSRV_USE_LINKS = "discordsrv-links";
     /** Text channel for the approval request when the DM cannot be delivered (spec A3.3). */
     public static final String DISCORD_FALLBACK_CHANNEL_ID = "fallback-channel-id";
+    /** Explicit DM recipients, independent of the example in the v3 admin list. */
+    public static final String NOTIFICATIONS_DM_RECIPIENTS = "logs-dm-recipients";
     public static final String NOTIFICATIONS_CHANNEL_ID = "logs-channel-id";
     public static final String NOTIFICATIONS_EVENTS_VERIFIED = "log-events.verified";
     public static final String NOTIFICATIONS_EVENTS_WRONG_CODE = "log-events.wrong-code";
@@ -126,7 +128,7 @@ public final class ConfigKeys {
     /** A6.4: a sound on a passed check and on a wrong code. */
     public static final String SOUNDS = "sounds";
 
-    /** The v3 default admin id that is never used, even when present in an owner's file (A4 item 1). */
+    /** The example ID in the v3 logs.admin-ids list must never opt anyone in. */
     public static final String V3_DEFAULT_ADMIN_ID = "324289979188510730";
 
     /**
@@ -155,7 +157,7 @@ public final class ConfigKeys {
             CANCEL_PLAYER_INTERACT, WHITELIST_PLAYER_INTERACT, CANCEL_INVENTORY_OPEN, WHITELIST_INVENTORY_OPEN,
             SERVER_NAME, VERIFICATION_MODE, VERIFICATION_ATTEMPT_WINDOW_MINUTES, VERIFICATION_ON_DENY_COMMANDS,
             TRUSTED_IP_HOURS, ON_BOT_UNAVAILABLE, ON_STORAGE_FAILURE, LINKING_CODE_EXPIRY_MINUTES,
-            DISCORDSRV_USE_LINKS, DISCORD_FALLBACK_CHANNEL_ID, NOTIFICATIONS_CHANNEL_ID,
+            DISCORDSRV_USE_LINKS, DISCORD_FALLBACK_CHANNEL_ID, NOTIFICATIONS_DM_RECIPIENTS, NOTIFICATIONS_CHANNEL_ID,
             NOTIFICATIONS_EVENTS_VERIFIED, NOTIFICATIONS_EVENTS_WRONG_CODE, NOTIFICATIONS_EVENTS_ATTEMPTS_EXHAUSTED,
             NOTIFICATIONS_EVENTS_DENIED, BEDROCK_POLICY, PROXY_ACKNOWLEDGED,
             BOT_DM_PACING_INTERVAL_MILLIS, BOT_DM_PACING_MAX_IN_FLIGHT,

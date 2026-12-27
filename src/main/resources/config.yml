@@ -183,7 +183,7 @@ messages:
 #    for players waiting for verification. /discord2fa can never be
 #    whitelisted for them.
 #  - logs.admin-ids: the example id of the Discord2FA 3 default file is
-#    ignored (it belongs to the original author, not to you).
+#    ignored in that list. See logs-dm-recipients below.
 #  - loginsecurity-support is ignored (the LoginSecurity hook was removed).
 #  - rights-reached-console-command: %player% is the name that was typed,
 #    which on a server without online mode or AuthMe can be the account
@@ -257,7 +257,12 @@ discordsrv-links: false
 # Empty = off.
 fallback-channel-id: ''
 
-# A text channel that gets the same messages as logs.admin-ids. Empty = none.
+# Additional Discord user IDs for admin reports. Use quoted IDs you have
+# verified. The v3 example ID can only receive reports if entered here.
+# Both lists respect logs.enabled. Each recipient gets one copy.
+logs-dm-recipients: []
+
+# A text channel that gets the same reports. Empty = none.
 logs-channel-id: ''
 
 # Which events are sent to logs.admin-ids and logs-channel-id.

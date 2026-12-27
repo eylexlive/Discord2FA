@@ -433,21 +433,27 @@ final class SettingsLoader {
 
     private List<String> adminIds() {
         Set<String> out = new LinkedHashSet<>();
-        for (String s : stringList(ConfigKeys.NOTIFICATIONS_ADMIN_IDS, d.notifications().adminIds())) {
+        addAdminIds(out, ConfigKeys.NOTIFICATIONS_ADMIN_IDS);
+        addAdminIds(out, ConfigKeys.NOTIFICATIONS_DM_RECIPIENTS);
+        return new ArrayList<>(out);
+    }
+
+    private void addAdminIds(Set<String> out, String path) {
+        for (String s : stringList(path, Collections.emptyList())) {
             String id = DiscordIds.normalize(s);
-            if (ConfigKeys.V3_DEFAULT_ADMIN_ID.equals(id)) {
-                // A4 item 1: the example id of the Discord2FA 3 default file was never the owner's choice
-                log.info("config.yml: logs.admin-ids " + ConfigKeys.V3_DEFAULT_ADMIN_ID + " (the example id of the"
-                        + " Discord2FA 3 default file, it belongs to the original author) is ignored.");
+            if (ConfigKeys.NOTIFICATIONS_ADMIN_IDS.equals(path) && ConfigKeys.V3_DEFAULT_ADMIN_ID.equals(id)) {
+                // Never infer consent from the account shipped in every v3 config.
+                log.info("config.yml: ignoring the Discord2FA 3 example ID " + id + " in " + path
+                        + ". If this is your account, enter your ID under " + ConfigKeys.NOTIFICATIONS_DM_RECIPIENTS
+                        + " to receive reports.");
             } else if (id != null && DiscordIds.isValidSnowflake(id)) {
                 out.add(id);
             } else {
-                invalid(ConfigKeys.NOTIFICATIONS_ADMIN_IDS, s, false,
+                invalid(path, s, false,
                         "a Discord user id has " + DiscordIds.MIN_LENGTH + " to " + DiscordIds.MAX_LENGTH
                                 + " digits; write it in quotes", "nothing for that entry");
             }
         }
-        return new ArrayList<>(out);
     }
 
     /**

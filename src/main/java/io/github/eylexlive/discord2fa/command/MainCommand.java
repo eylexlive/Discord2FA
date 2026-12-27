@@ -1240,10 +1240,16 @@ public final class MainCommand implements TabExecutor, Listener {
     private void linkedAnswer(CommandSender sender, Messages m, String player, String id, String discordName,
                               AuthService.LinkOutcome outcome) {
         m.send(sender, MessageKeys.ADMIN_ADD_SUCCESS, "player", player, "discord_name", discordName, "discord", id);
-        String detail = discordName.equals(id) ? "" : " (" + id + ")";
-        ChatStyle.sendWithButtons(sender, m, MessageKeys.ADMIN_LINKED,
-                new Clickable.Part[] {AuthService.undoButton(m, player, id)}, "discord_name", discordName,
-                "text", detail);
+        Clickable.Part undo = Clickable.canClick(sender) ? AuthService.undoButton(m, player, id) : null;
+        List<String> lines = linkedLines(m, discordName, id, undo);
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (undo != null && i == lines.size() - 1) {
+                Clickable.sendStyled(sender, line, Clickable.Part.text(line), ChatStyle.gap(), undo);
+            } else {
+                ChatSpacing.sendLine(sender, line);
+            }
+        }
         if (outcome != null && outcome.previousId != null) {
             m.send(sender, MessageKeys.ADMIN_LINKED_REPLACED, "discord_name",
                     outcome.previousName != null ? outcome.previousName : auth.discordNameOf(outcome.previousId));
@@ -1251,6 +1257,23 @@ public final class MainCommand implements TabExecutor, Listener {
         if (outcome != null && !outcome.others.isEmpty()) {
             m.send(sender, MessageKeys.ADMIN_LINKED_OTHERS, "list", String.join(", ", outcome.others));
         }
+    }
+
+    /** Keep a trailing account ID with [Undo] when a long username uses the available chat width. */
+    static List<String> linkedLines(Messages m, String discordName, String id, Clickable.Part undo) {
+        String detail = discordName.equals(id) ? "" : " (" + id + ")";
+        List<String> lines = m.lines(MessageKeys.ADMIN_LINKED, "discord_name", discordName, "text", detail);
+        // Respect custom line breaks and layouts that put the ID elsewhere or omit it.
+        if (undo == null || detail.isEmpty() || lines.size() != 1
+                || !m.raw(MessageKeys.ADMIN_LINKED).endsWith("%discord_name%%text%")) {
+            return lines;
+        }
+        String line = lines.get(0);
+        if (ChatWidth.of(line) + ChatWidth.of(" " + undo.text()) <= ChatWidth.CHAT) {
+            return lines;
+        }
+        String name = line.substring(0, line.length() - detail.length());
+        return java.util.Arrays.asList(name, org.bukkit.ChatColor.getLastColors(name) + detail.trim());
     }
 
     /** A7.1.3: {@code addToVerifyList <player>} alone: what to type (clickable: the command pre-filled). */
