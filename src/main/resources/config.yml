@@ -223,12 +223,12 @@ on-storage-failure: DENY
 link-code-expiry-minutes: 5
 
 # Treat a DiscordSRV account link as a 2FA link for players without their
-# own. Needs DiscordSRV 1.27 or newer. While DiscordSRV is not usable
-# (disabled, not ready, missing), only players seen with a DiscordSRV link
-# before are refused; everyone else joins WITHOUT a Discord check (fail-open,
-# logged as a warning; they cannot enable 2FA themselves in that login). Not
-# recommended on offline-mode servers (DiscordSRV links can be made before
-# the password).
+# own. Needs DiscordSRV 1.27 or newer. When a lookup fails, known DiscordSRV
+# links follow on-storage-failure (DENY by default). Players without a known
+# link can join without a Discord check unless discord2fa.required applies.
+# They cannot self-link during the outage. Direct Discord2FA links still work.
+# Avoid this integration on offline-mode servers where a DiscordSRV link
+# can be created before the player enters their password.
 discordsrv-links: false
 
 # When the bot cannot send the login message to a player's DMs, post the

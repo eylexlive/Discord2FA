@@ -71,7 +71,12 @@ class FailuresTest {
         String secret = "Content may not be longer than 2000 characters! Provided: \"code 123456\"";
         assertEquals("IllegalArgumentException", Failures.describe(new IllegalArgumentException(secret)));
         assertEquals("IllegalStateException", Failures.describe(new IllegalStateException(secret)));
-        assertEquals("Discord error 50278 (meaning 50278)", Failures.describe(discordError(50278)));
+        assertEquals("RuntimeException", Failures.describe(new RuntimeException(secret)));
+        ErrorResponseException discord = discordError(50278);
+        when(discord.getMeaning()).thenReturn(secret);
+        String reason = Failures.describe(discord);
+        assertTrue(reason.startsWith("Discord error 50278"));
+        assertFalse(reason.contains(secret));
         assertEquals("timed out", Failures.describe(new CompletionException(new TimeoutException())));
         assertEquals("bot is shutting down", Failures.describe(new RejectedExecutionException()));
     }

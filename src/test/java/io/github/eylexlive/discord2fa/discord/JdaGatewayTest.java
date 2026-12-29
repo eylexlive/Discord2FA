@@ -29,11 +29,14 @@ import net.dv8tion.jda.api.requests.restaction.WebhookMessageCreateAction;
 import net.dv8tion.jda.api.requests.restaction.WebhookMessageEditAction;
 import net.dv8tion.jda.api.requests.restaction.interactions.MessageEditCallbackAction;
 import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction;
+import net.dv8tion.jda.api.utils.data.DataObject;
+import net.dv8tion.jda.internal.requests.RestActionImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockito.MockedConstruction;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -65,8 +68,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -723,6 +728,32 @@ class JdaGatewayTest {
     }
 
     @Test
+    void listenerFailuresNeverAttachPrivateInputToLogs() throws Exception {
+        startReady();
+        String ref = "0123456789abcdef0123456789abcdef.abcdef0123456789";
+        RuntimeException failure = new RuntimeException("ABC123 " + USER, new IllegalStateException(TOKEN));
+        when(listener.onButton(any(), anyString(), anyString())).thenThrow(failure);
+        CompletableFuture<ButtonResponse> notMe = new CompletableFuture<>();
+        when(listener.onNotMe(ref, USER)).thenReturn(notMe);
+        CompletableFuture<String> link = new CompletableFuture<>();
+        when(listener.onLinkCommand(anyString(), anyString(), anyString())).thenReturn(link).thenThrow(failure);
+        records.clear();
+        gateway.handleButton(click(ButtonIds.approve("sid"), USER).event);
+        Click notice = click(ButtonIds.notMe(ref), USER);
+        gateway.handleButton(notice.event);
+        notMe.completeExceptionally(failure);
+        verify(notice.hook).sendMessage("BUTTON-ERROR");
+        gateway.handleSlash(slash("link", "ABC123").event);
+        link.completeExceptionally(failure);
+        gateway.handleSlash(slash("link", "ABC123").event);
+        assertEquals(4, records.stream().filter(r -> r.getLevel() == Level.WARNING).count());
+        for (LogRecord r : records) {
+            assertNull(r.getThrown(), "exceptions can include the typed code and Discord id");
+            assertFalse(r.getMessage().contains(USER));
+        }
+    }
+
+    @Test
     void lateLinkAnswerArrivesOnce() throws Exception {
         startReady();
         CompletableFuture<String> later = new CompletableFuture<>();
@@ -771,6 +802,14 @@ class JdaGatewayTest {
         CacheRestAction<User> unknown = failing(CacheRestAction.class, FailuresTest.discordError(10013));
         doReturn(unknown).when(jda).retrieveUserById(anyLong());
         assertEquals(UserLookup.Status.UNKNOWN_USER, gateway.lookupUser(USER).get(5, TimeUnit.SECONDS).status());
+    }
+
+    @Test
+    void synchronousLookupFailureReleasesItsPendingResult() throws Exception {
+        startReady();
+        when(jda.retrieveUserById(anyLong())).thenThrow(new IllegalStateException("shut down"));
+        assertEquals(UserLookup.Status.ERROR, gateway.lookupUser(USER).get(2, TimeUnit.SECONDS).status());
+        assertEquals(0, gateway.outstandingCount());
     }
 
     @Test
@@ -1007,6 +1046,62 @@ class JdaGatewayTest {
         String label81 = String.join("", Collections.nCopies(81, "l"));
         assertEquals(DeliveryResult.ERROR, gateway.sendApprovalToChannel("923456789012345678", USER, "s", "t", label81,
                 "D").get());
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void rejectedRestQueueReleasesChannelTicketAndSearchResults() throws Exception {
+        startReady();
+        AtomicReference<DataObject> payload = new AtomicReference<>();
+        // Simulate JDA shutting down between isReady() and queue(), without using any network.
+        try (MockedConstruction<RestActionImpl> requests = mockConstruction(RestActionImpl.class,
+                (action, context) -> {
+                    if (context.arguments().get(2) instanceof DataObject) {
+                        payload.set((DataObject) context.arguments().get(2));
+                    }
+                    when(action.deadline(anyLong())).thenReturn(action);
+                    doThrow(new IllegalStateException("stopped")).when(action).queue(any(), any());
+                })) {
+            assertEquals(DeliveryResult.ERROR, gateway.sendApprovalToChannel("923456789012345678", USER, "sid",
+                    "Login? @everyone <@" + OTHER + ">", "A", "D").get(2, TimeUnit.SECONDS));
+            DataObject allowed = payload.get().getObject("allowed_mentions");
+            assertTrue(allowed.getArray("parse").isEmpty());
+            assertEquals(1, allowed.getArray("users").length());
+            assertEquals(USER, allowed.getArray("users").getString(0));
+            assertNull(gateway.channelTracker().get("sid"));
+            assertEquals(0, gateway.outstandingCount());
+            assertEquals(MemberSearch.Status.ERROR, gateway.searchMembers("alice", 5).get(2, TimeUnit.SECONDS).status());
+            assertEquals(2, requests.constructed().size());
+            assertEquals(0, gateway.outstandingCount());
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void resolvingAChannelRequestWaitsForTheEditAndRemovesButtons() throws Exception {
+        startReady();
+        long ticket = gateway.channelTracker().begin("chan1", USER, 0L);
+        gateway.channelTracker().sendSucceeded("chan1", ticket, 923456789012345678L, 77L);
+        Held<Void> edit = new Held<>();
+        try (MockedConstruction<RestActionImpl> requests = mockConstruction(RestActionImpl.class,
+                (action, context) -> {
+                    DataObject body = (DataObject) context.arguments().get(2);
+                    assertEquals("Expired", body.getString("content"));
+                    assertTrue(body.getArray("components").isEmpty());
+                    assertTrue(body.getObject("allowed_mentions").getArray("parse").isEmpty());
+                    doAnswer(inv -> {
+                        edit.success = inv.getArgument(0);
+                        return null;
+                    }).when(action).queue(any(), any());
+                })) {
+            CompletableFuture<Void> done = gateway.resolveRequest("chan1", "Expired");
+            assertFalse(done.isDone());
+            edit.success.accept(null);
+            done.get(2, TimeUnit.SECONDS);
+            gateway.resolveRequest("chan1", "Expired").get(2, TimeUnit.SECONDS);
+            assertEquals(1, requests.constructed().size());
+            assertEquals(0, gateway.outstandingCount());
+        }
     }
 
     @Test

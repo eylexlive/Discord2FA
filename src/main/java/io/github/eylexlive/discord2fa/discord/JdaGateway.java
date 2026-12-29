@@ -62,7 +62,9 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -1019,10 +1021,10 @@ public final class JdaGateway implements DiscordGateway {
             long ticket = channelTracker.begin(sessionId, discordId, clock.getAsLong());
             CompletableFuture<DeliveryResult> result = pending(DeliveryResult.BOT_UNAVAILABLE);
             long channelIdValue = channel.getAsLong();
-            RestAction<DataObject> action = new RestActionImpl<DataObject>(instance,
+            queueSafely(() -> new RestActionImpl<DataObject>(instance,
                     Route.Messages.SEND_MESSAGE.compile(Long.toUnsignedString(channelIdValue)), body,
-                    (response, request) -> response.getObject());
-            action.deadline(System.currentTimeMillis() + SEND_DEADLINE_MILLIS).queue(data -> {
+                    (response, request) -> response.getObject())
+                    .deadline(System.currentTimeMillis() + SEND_DEADLINE_MILLIS), data -> {
                 long messageId;
                 try {
                     messageId = Long.parseUnsignedLong(data.getString("id"));
@@ -1080,19 +1082,21 @@ public final class JdaGateway implements DiscordGateway {
             if (sessionId == null || finalText == null || finalText.trim().isEmpty()) {
                 return CompletableFuture.completedFuture(null);
             }
+            CompletableFuture<Void> channelEdit = CompletableFuture.completedFuture(null);
             RequestTracker.Resolution<Long> posted = channelTracker.resolve(sessionId, finalText, clock.getAsLong());
             if (posted.outcome == RequestTracker.ResolveOutcome.EDIT_NOW && !stopped && jda != null) {
-                editChannelMessage(posted.entry.channel, posted.entry.messageId, finalText, "resolve");
+                channelEdit = editChannelMessage(posted.entry.channel, posted.entry.messageId, finalText, "resolve");
             }
             RequestTracker.Resolution<MessageChannel> r = tracker.resolve(sessionId, finalText, clock.getAsLong());
             if (r.outcome != RequestTracker.ResolveOutcome.EDIT_NOW) {
-                return CompletableFuture.completedFuture(null);
+                return channelEdit;
             }
             if (stopped || jda == null) {
                 logger.fine("Discord request not edited: bot stopped");
-                return CompletableFuture.completedFuture(null);
+                return channelEdit;
             }
-            return editById(r.entry.channel, r.entry.messageId, finalText, "resolve");
+            return CompletableFuture.allOf(channelEdit,
+                    editById(r.entry.channel, r.entry.messageId, finalText, "resolve"));
         } catch (RuntimeException e) {
             logger.warning("Could not edit a Discord request: " + Failures.describe(e));
             return CompletableFuture.completedFuture(null);
@@ -1132,9 +1136,9 @@ public final class JdaGateway implements DiscordGateway {
                 return CompletableFuture.completedFuture(UserLookup.of(UserLookup.Status.BOT_UNAVAILABLE));
             }
             CompletableFuture<UserLookup> result = pending(UserLookup.of(UserLookup.Status.BOT_UNAVAILABLE));
-            instance.retrieveUserById(id.getAsLong())
-                    .deadline(System.currentTimeMillis() + SEND_DEADLINE_MILLIS)
-                    .queue(user -> result.complete(UserLookup.found(user.getName())), err -> {
+            queueSafely(() -> instance.retrieveUserById(id.getAsLong())
+                    .deadline(System.currentTimeMillis() + SEND_DEADLINE_MILLIS),
+                    user -> result.complete(UserLookup.found(user.getName())), err -> {
                         UserLookup.Status status = Failures.lookup(err);
                         if (status != UserLookup.Status.UNKNOWN_USER) {
                             logger.warning("Discord user lookup failed: " + Failures.describe(err));
@@ -1237,10 +1241,9 @@ public final class JdaGateway implements DiscordGateway {
             return CompletableFuture.completedFuture(cached);
         }
         CompletableFuture<List<String[]>> out = pending(null);
-        new RestActionImpl<List<String[]>>(instance, Route.Self.GET_GUILDS.compile(),
+        queueSafely(() -> new RestActionImpl<List<String[]>>(instance, Route.Self.GET_GUILDS.compile(),
                 (response, request) -> parseGuilds(response.getArray()))
-                .deadline(System.currentTimeMillis() + SEARCH_DEADLINE_MILLIS)
-                .queue(list -> {
+                .deadline(System.currentTimeMillis() + SEARCH_DEADLINE_MILLIS), list -> {
                     guildCache = list;
                     guildCacheAt = clock.getAsLong();
                     out.complete(list);
@@ -1268,15 +1271,10 @@ public final class JdaGateway implements DiscordGateway {
     private CompletableFuture<Object> searchGuild(JDA instance, String guildId, String guildName, String query,
                                                   int limit) {
         CompletableFuture<Object> out = pending(new IllegalStateException("bot stopped"));
-        try {
-            new RestActionImpl<List<MemberSearch.Member>>(instance, MEMBER_SEARCH.compile(guildId)
-                    .withQueryParams("query", query, "limit", Integer.toString(limit)),
-                    (response, request) -> parseMembers(response.getArray(), guildName))
-                    .deadline(System.currentTimeMillis() + SEARCH_DEADLINE_MILLIS)
-                    .queue(out::complete, out::complete);
-        } catch (RuntimeException e) {
-            out.complete(e);
-        }
+        queueSafely(() -> new RestActionImpl<List<MemberSearch.Member>>(instance, MEMBER_SEARCH.compile(guildId)
+                .withQueryParams("query", query, "limit", Integer.toString(limit)),
+                (response, request) -> parseMembers(response.getArray(), guildName))
+                .deadline(System.currentTimeMillis() + SEARCH_DEADLINE_MILLIS), out::complete, out::complete);
         return out;
     }
 
@@ -1357,7 +1355,7 @@ public final class JdaGateway implements DiscordGateway {
                 throw new IllegalStateException("gateway listener returned null");
             }
         } catch (RuntimeException e) {
-            logger.log(Level.WARNING, "Handling a Discord button click failed", e);
+            logger.warning("Handling a Discord button click failed: " + Failures.describe(e));
             ephemeral(hook, config.buttonErrorText());
             return;
         }
@@ -1391,14 +1389,14 @@ public final class JdaGateway implements DiscordGateway {
                 throw new IllegalStateException("gateway listener returned null");
             }
         } catch (RuntimeException e) {
-            logger.log(Level.WARNING, "Handling a Discord button click failed", e);
+            logger.warning("Handling a Discord button click failed: " + Failures.describe(e));
             ephemeral(hook, config.buttonErrorText());
             return;
         }
         decided.whenComplete((response, err) -> {
             if (err != null || response == null) {
-                logger.log(Level.WARNING, "Handling a Discord button click failed",
-                        err == null ? null : Failures.unwrap(err));
+                logger.warning("Handling a Discord button click failed: "
+                        + (err == null ? "no response" : Failures.describe(err)));
                 ephemeral(hook, config.buttonErrorText());
             } else if (response.accepted()) {
                 editClicked(event, hook, response.messageText());
@@ -1468,7 +1466,7 @@ public final class JdaGateway implements DiscordGateway {
                 throw new IllegalStateException("gateway listener returned null");
             }
         } catch (RuntimeException e) {
-            logger.log(Level.WARNING, "Handling /" + GatewayConfig.LINK_COMMAND + " failed", e);
+            logger.warning("Handling /" + GatewayConfig.LINK_COMMAND + " failed: " + Failures.describe(e));
             answerLink(hook, answered, config.linkErrorText());
             return;
         }
@@ -1485,8 +1483,7 @@ public final class JdaGateway implements DiscordGateway {
             }
             if (err != null || text == null || text.trim().isEmpty()) {
                 if (err != null) {
-                    logger.log(Level.WARNING, "Handling /" + GatewayConfig.LINK_COMMAND + " failed",
-                            Failures.unwrap(err));
+                    logger.warning("Handling /" + GatewayConfig.LINK_COMMAND + " failed: " + Failures.describe(err));
                 } else {
                     logger.warning("Handling /" + GatewayConfig.LINK_COMMAND + " returned no text");
                 }
@@ -1682,6 +1679,15 @@ public final class JdaGateway implements DiscordGateway {
     }
 
     // --------------------------------------------------------------------------------------------- helpers
+
+    /** A synchronous failure while constructing or queuing a REST action needs the same cleanup as a callback. */
+    private static <T> void queueSafely(Supplier<RestAction<T>> action, Consumer<T> success, Consumer<Throwable> failure) {
+        try {
+            action.get().queue(success, failure);
+        } catch (RuntimeException e) {
+            failure.accept(e);
+        }
+    }
 
     private <T> CompletableFuture<T> pending(T stopValue) {
         CompletableFuture<T> f = new CompletableFuture<>();

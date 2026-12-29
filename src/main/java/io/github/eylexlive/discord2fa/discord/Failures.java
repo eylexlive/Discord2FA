@@ -2,6 +2,7 @@ package io.github.eylexlive.discord2fa.discord;
 
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.exceptions.RateLimitedException;
+import net.dv8tion.jda.api.requests.ErrorResponse;
 
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
@@ -11,8 +12,7 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Maps JDA failures to the gateway's result types and to short log reasons (package B, package-private).
- * Never includes message texts, codes or the token: JDA's exception texts carry only the Discord error code and
- * its meaning.
+ * Never includes user-supplied text or tokens. Only the numeric Discord error and JDA's built-in labels are safe.
  */
 final class Failures {
 
@@ -110,7 +110,10 @@ final class Failures {
                 Throwable cause = e.getCause();
                 return "network error (" + (cause == null ? "I/O" : cause.getClass().getSimpleName()) + ")";
             }
-            return "Discord error " + e.getErrorCode() + " (" + e.getMeaning() + ")";
+            // ErrorResponseException.getMeaning() can contain the raw REST response.
+            ErrorResponse known = ErrorResponse.fromCode(e.getErrorCode());
+            return "Discord error " + e.getErrorCode()
+                    + (known.getCode() == e.getErrorCode() ? " (" + known.getMeaning() + ")" : "");
         }
         if (cur instanceof RateLimitedException) {
             return "rate limited by Discord";
@@ -121,15 +124,7 @@ final class Failures {
         if (cur instanceof RejectedExecutionException || cur instanceof CancellationException) {
             return "bot is shutting down";
         }
-        if (cur instanceof IllegalArgumentException || cur instanceof IllegalStateException) {
-            // JDA's argument checks quote the offending value (message content may contain a code): class only
-            return cur.getClass().getSimpleName();
-        }
-        if (cur instanceof java.io.IOException) {
-            // privacy: socket / DNS / TLS texts carry host names and addresses (bot-proxy, the server's own address)
-            return cur.getClass().getSimpleName();
-        }
-        String msg = cur.getMessage();
-        return cur.getClass().getSimpleName() + (msg == null ? "" : ": " + msg);
+        // Listener, argument and network errors may echo a code, identifier or endpoint.
+        return cur.getClass().getSimpleName();
     }
 }

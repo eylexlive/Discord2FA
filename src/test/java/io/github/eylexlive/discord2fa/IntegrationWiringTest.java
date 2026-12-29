@@ -101,6 +101,15 @@ class IntegrationWiringTest {
     }
 
     @Test
+    void releaseCandidatesFollowSnapshotsAndPrecedeStableBuilds() {
+        assertTrue(UpdateCheck.compare("4.0.0-rc.1", "4.0.0-SNAPSHOT") > 0);
+        assertTrue(UpdateCheck.compare("4.0.0-SNAPSHOT", "4.0.0-rc.1") < 0);
+        assertTrue(UpdateCheck.compare("v4.0.0-rc.10", "4.0.0-RC.2") > 0);
+        assertTrue(UpdateCheck.compare("4.0.0", "4.0.0-rc.1") > 0);
+        assertEquals(0, UpdateCheck.compare("v4.0.0-rc.1", "4.0.0-RC.1"));
+    }
+
+    @Test
     void parserPositionIsReportedWithoutTheParserMessage() {
         try {
             YamlFiles.parse("bot:\n  token: 'SECRET-TOKEN-VALUE\nmetrics: [\n");

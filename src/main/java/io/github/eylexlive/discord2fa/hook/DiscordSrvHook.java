@@ -38,8 +38,8 @@ import java.util.logging.Logger;
  *       interrupt could break DiscordSRV's shared JDBC connection). Result mapping:
  *       <ul>
  *         <li>valid snowflake → {@code Lookup.linked(id)};</li>
- *         <li>null, or a value that fails {@code DiscordIds.isValidSnowflake} → {@code Lookup.notLinked()} (the
- *             latter logged once, without the value);</li>
+ *         <li>null from a successful look-up → {@code Lookup.notLinked()};</li>
+ *         <li>an invalid Discord id → {@code Lookup.failed()} (logged without the value);</li>
  *         <li>{@code Lookup.failed()} (logged once per cause until a look-up succeeds again, never with ids):
  *             DiscordSRV classes missing or incompatible, plugin not enabled (also an old instance after a reload),
  *             {@code DiscordSRV.isReady == false} before or after the call, no account link manager, any
@@ -48,7 +48,8 @@ import java.util.logging.Logger;
  *             returns null; see {@code SevereDetector}). If DiscordSRV's logger does not pass SEVERE records the
  *             detector is blind, and a null from a non-file back-end is FAILED as well.</li>
  *       </ul>
- *       FAILED is fail-closed: AuthService applies {@code on-storage-failure}.</li>
+ *       On failure, AuthService applies {@code on-storage-failure} to previously observed external
+ *       links. Other players still follow the server's required-account policy.</li>
  *   <li>{@link #isAvailable()}: DiscordSRV enabled, {@code DiscordSRV.isReady} and a link manager present; false on
  *       any error. Cheap, any thread.</li>
  *   <li>{@link #close()} on disable (CONTRACT REQUEST in E.md): detaches the log handler from DiscordSRV's logger
