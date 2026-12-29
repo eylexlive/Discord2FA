@@ -128,6 +128,7 @@ public final class SqlStorage implements Storage {
 
     static final String META_SCHEMA_VERSION = "schema_version";
     static final String META_SALT = "salt";
+    static final String META_V3_IMPORTED = "v3_imported";
 
     private static final String TABLE_OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 
@@ -952,10 +953,28 @@ public final class SqlStorage implements Storage {
 
     @Override
     public CompletableFuture<Boolean> isEmpty() {
-        return call("isEmpty", () -> read(c -> {
-            try (PreparedStatement ps = prepare(c, SELECT_ANY); ResultSet rs = ps.executeQuery()) {
-                return !rs.next();
+        return call("isEmpty", () -> read(SqlStorage::noPlayers));
+    }
+
+    private static boolean noPlayers(Connection c) throws SQLException {
+        try (PreparedStatement ps = prepare(c, SELECT_ANY); ResultSet rs = ps.executeQuery()) {
+            return !rs.next();
+        }
+    }
+
+    @Override
+    public CompletableFuture<Boolean> canImportLegacy() {
+        return call("canImportLegacy", () -> transaction(c -> {
+            if (selectMeta(c, META_V3_IMPORTED) != null) {
+                return false;
             }
+            if (noPlayers(c)) {
+                return true;
+            }
+            // Earlier v4 builds already populated this database, without a marker. Keep the old
+            // tables for rollback, but never revive their links or used codes after a deletion.
+            insertMetaIfAbsent(c, META_V3_IMPORTED, "1");
+            return false;
         }));
     }
 
@@ -1008,9 +1027,23 @@ public final class SqlStorage implements Storage {
 
     @Override
     public CompletableFuture<Integer> importLinks(Collection<PlayerRecord> records) {
+        return importLinks(records, false);
+    }
+
+    @Override
+    public CompletableFuture<Integer> importInitialLinks(Collection<PlayerRecord> records) {
+        return importLinks(records, true);
+    }
+
+    private CompletableFuture<Integer> importLinks(Collection<PlayerRecord> records, boolean initial) {
         Objects.requireNonNull(records, "records");
         List<PlayerRecord> copy = new ArrayList<>(records);
         return call("importLinks", () -> transaction(c -> {
+            // Two servers can both observe an empty database before either finishes resolving names.
+            // Only the transaction that claims the marker may replay the original tables.
+            if (initial && (copy.isEmpty() || !insertMetaIfAbsent(c, META_V3_IMPORTED, "1"))) {
+                return 0;
+            }
             int written = 0;
             for (PlayerRecord r : copy) {
                 if (r == null || r.discordId() == null) {
@@ -1025,6 +1058,9 @@ public final class SqlStorage implements Storage {
                     continue;
                 }
                 written++;
+            }
+            if (!initial && written > 0) {
+                insertMetaIfAbsent(c, META_V3_IMPORTED, "1");
             }
             return written;
         }));

@@ -5,8 +5,12 @@ import io.github.eylexlive.discord2fa.config.Settings;
 import io.github.eylexlive.discord2fa.core.Hashing;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.DriverPropertyInfo;
@@ -536,15 +540,77 @@ class SqlStorageTest {
     }
 
     @Test
+    void sharedStoreDoesNotRepeatTheFullImportAfterDeletionButStillRetriesPending(@TempDir Path folder)
+            throws Exception {
+        SqlStorage first = ready();
+        UUID steve = UUID.randomUUID();
+        UUID alex = UUID.randomUUID();
+        Path source = folder.resolve(LegacyImporter.V3_FILE);
+        String yaml = "verify:\n  Steve:\n    discord: '" + D1 + "'\n  Alex:\n    discord: '" + D2 + "'\n";
+        Files.write(source, yaml.getBytes(StandardCharsets.UTF_8));
+        LegacyImporter importer = new LegacyImporter(first, folder.toFile(), null,
+                name -> "Steve".equals(name) ? steve : null, logger());
+        assertEquals(1, get(importer.runIfNeeded()).imported());
+        assertTrue(get(first.delete(steve)));
+        assertTrue(get(first.isEmpty()), "deletion must keep isEmpty truthful");
+        Files.write(source, yaml.getBytes(StandardCharsets.UTF_8));
+        SqlStorage second = ready();
+        LegacyImporter retry = new LegacyImporter(second, folder.toFile(), null,
+                name -> "Steve".equals(name) ? steve : alex, logger());
+        assertEquals(new LegacyImporter.Result(true, "pending", 1, 0), get(retry.runIfNeeded()));
+        assertFalse(get(second.load(steve)).isPresent(), "the deleted link must stay gone");
+        assertEquals(D2, get(second.load(alex)).get().discordId());
+        assertTrue(Files.exists(source));
+        assertFalse(Files.exists(folder.resolve(LegacyImporter.V3_FILE_PENDING)));
+    }
+
+    @Test
+    void legacyCheckOnExistingV4DataPreventsFutureReimport(@TempDir Path folder) throws Exception {
+        SqlStorage s = ready();
+        UUID id = UUID.randomUUID();
+        get(s.save(PlayerRecord.linked(id, "Steve", D2)));
+        assertFalse(get(new LegacyImporter(s, folder.toFile(), null, name -> id, logger()).runIfNeeded()).ran());
+        assertTrue(get(s.delete(id)));
+        Files.write(folder.resolve(LegacyImporter.V3_FILE),
+                ("verify:\n  Steve:\n    discord: '" + D1 + "'\n").getBytes(StandardCharsets.UTF_8));
+        assertFalse(get(new LegacyImporter(ready(), folder.toFile(), null, name -> id, logger()).runIfNeeded()).ran());
+        assertTrue(get(s.isEmpty()));
+    }
+
+    @Test
+    void twoServersThatBothSawAnEmptyDatabaseCannotReplayTheSameImport() throws Exception {
+        SqlStorage first = ready();
+        SqlStorage second = ready();
+        assertTrue(get(first.canImportLegacy()));
+        assertTrue(get(second.canImportLegacy()));
+        UUID id = UUID.randomUUID();
+        PlayerRecord link = PlayerRecord.linked(id, "Alex", D1);
+        assertEquals(1, (int) get(first.importInitialLinks(Collections.singletonList(link))));
+        assertTrue(get(first.delete(id)));
+        assertEquals(0, (int) get(second.importInitialLinks(Collections.singletonList(link))));
+        assertFalse(get(second.load(id)).isPresent());
+    }
+
+    @Test
+    void pendingOnlyImportAlsoRetiresTheOldTables() throws Exception {
+        SqlStorage s = ready();
+        UUID id = UUID.randomUUID();
+        assertEquals(1, (int) get(s.importLinks(Collections.singletonList(PlayerRecord.linked(id, "Alex", D1)))));
+        assertTrue(get(s.delete(id)));
+        assertFalse(get(ready().canImportLegacy()));
+    }
+
+    @Test
     void importLinksIsOneTransactionRolledBackOnFailure() throws Exception {
         SqlStorage s = ready();
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
         db.failOn(SqlStorage.INSERT_PLAYER, 1); // the second insert fails
-        Throwable t = failure(s.importLinks(Arrays.asList(PlayerRecord.linked(a, "A", D1),
+        Throwable t = failure(s.importInitialLinks(Arrays.asList(PlayerRecord.linked(a, "A", D1),
                 PlayerRecord.linked(b, "B", D1))));
         assertTrue(t instanceof StorageException);
         assertTrue(get(s.isEmpty()), "the first insert was rolled back too");
+        assertTrue(get(ready().canImportLegacy()), "the marker must roll back with the player rows");
     }
 
     // ------------------------------------------------------------------ SQL hygiene

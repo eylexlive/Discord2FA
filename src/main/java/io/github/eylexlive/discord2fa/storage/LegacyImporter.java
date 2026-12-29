@@ -12,16 +12,19 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -34,7 +37,7 @@ import java.util.logging.Logger;
  *
  * <p>Contract:
  * <ul>
- *   <li>Runs only when {@link Storage#isEmpty()} is true and v3 data exists: {@code database.yml} with
+ *   <li>Runs only when {@link Storage#canImportLegacy()} is true and v3 data exists: {@code database.yml} with
  *       {@code verify.<name>.discord: <discordId>} entries (v3 also wrote {@code .ip}, ignored, and
  *       {@code .backup-codes}, imported, see below), or (when {@code legacySql} is given) the v3 table {@code 2fa}
  *       ({@code player TEXT, discord VARCHAR(60), ip TEXT}) and {@code 2fa_backup} ({@code player, codes}) in that
@@ -88,7 +91,7 @@ public final class LegacyImporter {
      * Summary of an import.
      *
      * @param ran      false if nothing was done (storage not empty or no v3 data)
-     * @param source   {@code "database.yml"}, {@code "mysql"} or {@code "none"}
+     * @param source   {@code "database.yml"}, {@code "mysql"}, {@code "pending"}, combinations, or {@code "none"}
      * @param imported records written
      * @param skipped  entries skipped (invalid Discord id, unresolvable name)
      */
@@ -197,7 +200,7 @@ public final class LegacyImporter {
      *
      * <p>Package A details:
      * <ul>
-     *   <li>Everything after {@link Storage#isEmpty()} runs on a private daemon thread of this importer, never on
+     *   <li>Everything after {@link Storage#canImportLegacy()} runs on a private daemon thread of this importer, never on
      *       the caller's or a storage thread (so {@code nameToUuid}, which may do a Mojang lookup, blocks neither the
      *       server nor the storage). The returned future completes only after {@link Storage#importLinks} is
      *       durable, so the startup barrier holds every join until the links are stored.</li>
@@ -213,8 +216,8 @@ public final class LegacyImporter {
      *       {@code database-v3-imported-2.yml}, {@code -3}, ... (never overwritten). A failed rename after a durable
      *       import is a warning, not a failure: the links are stored and the storage is no longer empty, so the
      *       import does not run again.</li>
-     *   <li>{@code source} is {@code "database.yml"}, {@code "mysql"}, {@code "database.yml+mysql"} (both had
-     *       entries) or {@code "none"}.</li>
+     *   <li>Pending entries from an earlier run are merged after the original sources. An invalid or unwritable
+     *       retry file fails the migration so the operator can repair it without losing names.</li>
      *   <li>Logged: one summary line with counts; the names (not the Discord ids) of entries whose name could not
      *       be resolved, so an admin can link them again by hand.</li>
      * </ul>
@@ -230,8 +233,8 @@ public final class LegacyImporter {
         running = exec;
         CompletableFuture<Result> result;
         try {
-            CompletableFuture<Boolean> empty = target.isEmpty();
-            result = empty.thenComposeAsync(isEmpty -> isEmpty ? importNow(exec) : notEmpty(exec), exec);
+            result = target.canImportLegacy().thenComposeAsync(
+                    eligible -> eligible ? importNow(exec) : pendingOnly(exec), exec);
         } catch (RuntimeException e) {
             result = Java8.failedFuture(new StorageException("v3 import could not start: " + e, e));
         }
@@ -242,17 +245,17 @@ public final class LegacyImporter {
                 logger.info("v3 data import stopped because the plugin was disabled; it runs again at the next start.");
             } else if (e != null) {
                 logger.severe("v3 data import failed: "
-                        + io.github.eylexlive.discord2fa.core.IpAddresses.redactAddresses(rootMessage(e)) + " (" + V3_FILE
-                        + " was left in place; the import is retried on the next start)");
+                        + io.github.eylexlive.discord2fa.core.IpAddresses.redactAddresses(rootMessage(e))
+                        + " (the import is retried on the next start)");
             }
         });
         return result;
     }
 
-    /** Importer thread: storage holds data; only the pending (unresolved) entries of an earlier import are retried. */
-    private CompletableFuture<Result> notEmpty(ExecutorService exec) {
+    /** Importer thread: storage holds data or has already imported v3 links. */
+    private CompletableFuture<Result> pendingOnly(ExecutorService exec) {
         if (new File(dataFolder, V3_FILE).isFile()) {
-            logger.info("Found v3 " + V3_FILE + " but the v4 storage already holds player data; it is not imported"
+            logger.info("Found v3 " + V3_FILE + " but the v4 store already has or has had player data; it is not imported"
                     + " again (rename or delete the file to silence this message).");
         }
         return retryPending(exec);
@@ -260,16 +263,14 @@ public final class LegacyImporter {
 
     /** Importer thread: retries the entries of {@link #V3_FILE_PENDING}, if any. */
     private CompletableFuture<Result> retryPending(ExecutorService exec) {
-        File pendingFile = new File(dataFolder, V3_FILE_PENDING);
-        if (!pendingFile.isFile()) {
+        List<Entry> pending = readPending();
+        if (pending.isEmpty()) {
             return CompletableFuture.completedFuture(new Result(false, SOURCE_NONE, 0, 0));
         }
-        List<Entry> pending = readPending(pendingFile);
         Map<UUID, PlayerRecord> records = new LinkedHashMap<>();
         List<Entry> still = new ArrayList<>();
         resolve(pending, records, still);
         if (records.isEmpty()) {
-            writePending(still);
             logPending(still, true);
             return CompletableFuture.completedFuture(new Result(false, SOURCE_PENDING, 0, pending.size()));
         }
@@ -312,6 +313,12 @@ public final class LegacyImporter {
         String source = yamlCount > 0 && sqlCount > 0 ? SOURCE_YAML + "+" + SOURCE_SQL
                 : yamlCount > 0 ? SOURCE_YAML : sqlCount > 0 ? SOURCE_SQL : SOURCE_NONE;
 
+        // An earlier run may have resolved no names at all. The SQL tables remain, but the YAML
+        // file may already have been archived. Keep its outstanding names when reading SQL again.
+        List<Entry> pending = readPending();
+        if (appendMissing(entries, pending)) {
+            source = SOURCE_NONE.equals(source) ? SOURCE_PENDING : source + "+" + SOURCE_PENDING;
+        }
         Map<UUID, PlayerRecord> records = new LinkedHashMap<>();
         List<Entry> unresolved = new ArrayList<>();
         int conflicts = resolve(entries, records, unresolved);
@@ -319,17 +326,49 @@ public final class LegacyImporter {
         final int conflictCount = conflicts;
         final String finalSource = source;
         if (records.isEmpty()) {
+            writePending(unresolved);
             return CompletableFuture.completedFuture(finish(yamlFile, yamlPresent, finalSource, total, 0,
                     unresolved, conflictCount));
         }
+        // Once the target has any records, startup only checks the pending file. Save new
+        // unresolved names first, retaining old ones until the corresponding links are durable.
+        boolean hadPending = !pending.isEmpty();
+        if (appendMissing(pending, unresolved)) {
+            writePending(pending);
+        }
+        checkCancelled();
         CompletableFuture<Integer> written;
         try {
-            written = target.importLinks(new ArrayList<>(records.values()));
+            written = target.importInitialLinks(new ArrayList<>(records.values()));
         } catch (RuntimeException ex) {
             return Java8.failedFuture(new StorageException("v3 import could not write: " + ex, ex));
         }
-        return written.thenApplyAsync(n -> finish(yamlFile, yamlPresent, finalSource, total, n, unresolved,
-                conflictCount), exec);
+        return written.thenApplyAsync(n -> {
+            if (hadPending) {
+                writePending(unresolved);
+            }
+            return finish(yamlFile, yamlPresent, finalSource, total, n, unresolved, conflictCount);
+        }, exec);
+    }
+
+    /** Preserve the original v3 entry (including backup codes) when a retry repeats it. */
+    private static boolean appendMissing(List<Entry> entries, List<Entry> extra) {
+        if (extra.isEmpty()) {
+            return false;
+        }
+        Set<String> seen = new HashSet<>();
+        for (Entry entry : entries) {
+            if (entry.name != null && entry.discord != null) {
+                seen.add(entry.name.trim() + "=" + entry.discord.trim());
+            }
+        }
+        int before = entries.size();
+        for (Entry entry : extra) {
+            if (seen.add(entry.name + "=" + entry.discord)) {
+                entries.add(entry);
+            }
+        }
+        return entries.size() > before;
     }
 
     /**
@@ -398,8 +437,6 @@ public final class LegacyImporter {
     private Result finish(File yamlFile, boolean yamlPresent, String source, int total, int imported,
                           List<Entry> unresolved, int conflicts) {
         checkCancelled();
-        // the unresolved entries are written BEFORE database.yml is renamed: nothing is lost if the rename succeeds
-        writePending(unresolved);
         if (yamlPresent) {
             renameImported(yamlFile);
         }
@@ -439,6 +476,7 @@ public final class LegacyImporter {
 
     /** Writes the still-unresolved entries (name + Discord id only), or deletes the file when there are none. */
     private void writePending(List<Entry> unresolved) {
+        checkCancelled();
         File f = new File(dataFolder, V3_FILE_PENDING);
         try {
             if (unresolved.isEmpty()) {
@@ -451,27 +489,44 @@ public final class LegacyImporter {
                 lines.add(e.name + "=" + e.discord);
             }
             yaml.set("entries", lines);
-            YamlFiles.save(yaml, f);
+            if (f.exists()) {
+                YamlFiles.replaceTextKeepingAttributes(f.toPath().toRealPath().toFile(), yaml.saveToString());
+            } else {
+                YamlFiles.save(yaml, f);
+            }
         } catch (IOException | RuntimeException e) {
-            logger.warning("v3 import: could not write " + V3_FILE_PENDING + " (" + e.getClass().getSimpleName()
-                    + "); the unresolved names above are not retried automatically.");
+            throw new StorageException("v3 import: could not update " + V3_FILE_PENDING
+                    + " (" + e.getClass().getSimpleName() + "). Check the file and directory permissions.");
         }
     }
 
-    /** @return the entries of the pending file; an unreadable file counts as empty (logged) */
-    private List<Entry> readPending(File f) {
+    /** A malformed retry list must never be interpreted as an empty list and silently discarded. */
+    private List<Entry> readPending() {
+        File f = new File(dataFolder, V3_FILE_PENDING);
         List<Entry> out = new ArrayList<>();
+        if (Files.notExists(f.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            return out;
+        }
+        YamlConfiguration yaml;
         try {
-            YamlConfiguration yaml = YamlFiles.parse(YamlFiles.readText(f));
-            for (String line : yaml.getStringList("entries")) {
-                int eq = line == null ? -1 : line.lastIndexOf('=');
-                if (eq > 0) {
-                    out.add(new Entry(line.substring(0, eq), line.substring(eq + 1)));
-                }
-            }
+            yaml = YamlFiles.load(f);
         } catch (IOException | InvalidConfigurationException | RuntimeException e) {
-            logger.warning("v3 import: " + V3_FILE_PENDING + " could not be read" + YamlFiles.errorPosition(e)
-                    + "; fix or delete it.");
+            throw new StorageException("v3 import: " + V3_FILE_PENDING + " could not be read"
+                    + YamlFiles.errorPosition(e) + ". Fix or restore the file.");
+        }
+        List<?> lines = yaml.getList("entries");
+        if (lines == null) {
+            throw new StorageException("v3 import: expected an entries list in " + V3_FILE_PENDING);
+        }
+        for (Object raw : lines) {
+            String line = raw instanceof String ? (String) raw : "";
+            int eq = line.lastIndexOf('=');
+            if (eq <= 0 || line.substring(0, eq).trim().isEmpty()
+                    || !DiscordIds.isValidSnowflake(line.substring(eq + 1).trim())) {
+                throw new StorageException("v3 import: invalid entry " + (out.size() + 1) + " in "
+                        + V3_FILE_PENDING + ". Expected player=DiscordID.");
+            }
+            out.add(new Entry(line.substring(0, eq).trim(), line.substring(eq + 1).trim()));
         }
         return out;
     }
@@ -494,7 +549,7 @@ public final class LegacyImporter {
 
     /** @return entries, or null if the file does not exist; throws {@link StorageException} if unreadable */
     private List<Entry> readYaml(File f) {
-        if (!f.exists()) {
+        if (Files.notExists(f.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
         String text;

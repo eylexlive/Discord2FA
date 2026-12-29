@@ -95,6 +95,14 @@ class SqlStorageMySqlIT {
         assertFalse(await(new LegacyImporter(restarted, dir.toFile(), restarted.dataSource(),
                 name -> PLAYER, logger).runIfNeeded()).ran());
         assertEquals(Collections.singletonList(remaining), await(restarted.load(PLAYER)).get().backupHashes());
+
+        // A second server sees the retained v3 tables, but must never revive a deleted link or its spent codes.
+        assertTrue(await(restarted.delete(PLAYER)));
+        assertTrue(await(restarted.isEmpty()));
+        SqlStorage other = start("d2fav3");
+        LegacyImporter next = new LegacyImporter(other, dir.toFile(), other.dataSource(), name -> PLAYER, logger);
+        assertFalse(await(next.runIfNeeded()).ran());
+        assertFalse(await(other.load(PLAYER)).isPresent());
     }
 
     @Test

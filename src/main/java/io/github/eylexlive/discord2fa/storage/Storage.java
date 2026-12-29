@@ -126,8 +126,21 @@ public interface Storage {
     /** @return number of linked records */
     CompletableFuture<Integer> countLinked();
 
-    /** @return true if the storage holds no player record at all ({@link LegacyImporter} runs only then) */
+    /** @return true if the storage holds no player record at all */
     CompletableFuture<Boolean> isEmpty();
+
+    /** Whether the original v3 sources can be imported. Pending names are retried independently. */
+    default CompletableFuture<Boolean> canImportLegacy() {
+        return isEmpty();
+    }
+
+    /**
+     * First import of the original v3 sources. Shared stores can claim this operation once per database
+     * in the same transaction as the writes. Later pending-name retries use {@link #importLinks} directly.
+     */
+    default CompletableFuture<Integer> importInitialLinks(Collection<PlayerRecord> records) {
+        return importLinks(records);
+    }
 
     /**
      * Bulk import for {@link LegacyImporter} that never overwrites live data. For each record (which carries a

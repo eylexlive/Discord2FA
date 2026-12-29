@@ -472,6 +472,92 @@ class LegacyImporterTest {
         assertTrue(get(storage.load(GHOST)).isPresent());
     }
 
+    @Test
+    void unreadableOrMalformedPendingFileCannotBeSilentlyDropped() throws Exception {
+        InMemoryStorage storage = new InMemoryStorage();
+        get(storage.init());
+        get(storage.save(PlayerRecord.linked(KNOWN.get("steve"), "Steve", STEVE_ID)));
+        Path pending = dir.resolve(LegacyImporter.V3_FILE_PENDING);
+        for (String text : new String[]{"entries: ['" + ALEX_ID + "'", "entries: broken",
+                "entries:\n- Alex=" + ALEX_ID + "\n- bad-line\n", "entries:\n- Alex=invalid\n",
+                "entries:\n- Alex=" + ALEX_ID + "\n- {}\n"}) {
+            Files.write(pending, text.getBytes(StandardCharsets.UTF_8));
+            LegacyImporter importer = new LegacyImporter(storage, dir.toFile(), null, RESOLVER, quiet());
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> get(importer.runIfNeeded()));
+            assertTrue(failure.getCause() instanceof StorageException);
+            assertFalse(failure.getCause().getMessage().contains(ALEX_ID), "never expose the pending entry");
+            assertEquals(text, new String(Files.readAllBytes(pending), StandardCharsets.UTF_8));
+            assertFalse(storage.peek(KNOWN.get("alex")).isPresent(), "validate the whole file first");
+        }
+    }
+
+    @Test
+    void failedPendingWriteLeavesTheSourceAndEmptyTargetReadyForRetry() throws Exception {
+        writeV3(V3_YAML);
+        InMemoryStorage storage = new InMemoryStorage();
+        get(storage.init());
+        Path pending = dir.resolve(LegacyImporter.V3_FILE_PENDING);
+        Function<String, UUID> resolver = name -> {
+            if ("Ghost".equals(name)) {
+                assertTrue(pending.toFile().mkdir(), "simulate an unwritable pending path after the initial read");
+            }
+            return RESOLVER.apply(name);
+        };
+        LegacyImporter importer = new LegacyImporter(storage, dir.toFile(), null, resolver, quiet());
+        assertThrows(ExecutionException.class, () -> get(importer.runIfNeeded()));
+        assertTrue(get(storage.isEmpty()), "a non-empty target would prevent the full retry");
+        assertEquals(V3_YAML, new String(Files.readAllBytes(dir.resolve(LegacyImporter.V3_FILE)), StandardCharsets.UTF_8));
+        assertFalse(Files.exists(dir.resolve(LegacyImporter.V3_FILE_IMPORTED)));
+        Files.delete(pending);
+        assertEquals(2, get(new LegacyImporter(storage, dir.toFile(), null, RESOLVER, quiet()).runIfNeeded()).imported());
+        assertTrue(Files.isRegularFile(pending));
+    }
+
+    @Test
+    void failedBulkWriteKeepsOldPendingNamesAndFreshUnresolvedNamesForRetry() throws Exception {
+        Path pending = dir.resolve(LegacyImporter.V3_FILE_PENDING);
+        Files.write(pending, ("entries:\n- Alex=" + ALEX_ID + "\n").getBytes(StandardCharsets.UTF_8));
+        writeV3("verify:\n  Ghost:\n    discord: '" + STEVE_ID + "'\n    backup-codes: " + BACKUP_A + "-\n");
+        InMemoryStorage storage = new InMemoryStorage();
+        get(storage.init());
+        LegacyImporter importer = new LegacyImporter(storage, dir.toFile(), null, name -> {
+            storage.setFailing(true); // after isEmpty(), before importLinks()
+            return RESOLVER.apply(name);
+        }, quiet());
+        assertThrows(ExecutionException.class, () -> get(importer.runIfNeeded()));
+        assertTrue(Files.exists(dir.resolve(LegacyImporter.V3_FILE)));
+        String checkpoint = new String(Files.readAllBytes(pending), StandardCharsets.UTF_8);
+        assertTrue(checkpoint.contains("Alex=" + ALEX_ID));
+        assertTrue(checkpoint.contains("Ghost=" + STEVE_ID));
+        assertFalse(checkpoint.contains(BACKUP_A));
+
+        storage.setFailing(false);
+        LegacyImporter retry = new LegacyImporter(storage, dir.toFile(), null,
+                name -> "Ghost".equals(name) ? GHOST : RESOLVER.apply(name), quiet());
+        assertEquals(2, get(retry.runIfNeeded()).imported());
+        assertEquals(1, storage.peek(GHOST).get().backupHashes().size(), "original source retains priority");
+        assertEquals(ALEX_ID, storage.peek(KNOWN.get("alex")).get().discordId());
+        assertFalse(Files.exists(pending));
+    }
+
+    @Test
+    void emptyTargetMergesEarlierPendingNamesWithRemainingSqlRows() throws Exception {
+        writeV3("verify:\n  Steve:\n    discord: '" + STEVE_ID + "'\n");
+        InMemoryStorage storage = new InMemoryStorage();
+        get(storage.init());
+        String[][] rows = {{"Alex", ALEX_ID}};
+        get(new LegacyImporter(storage, dir.toFile(), legacyDb(true, rows, null), name -> null, quiet()).runIfNeeded());
+        assertTrue(get(storage.isEmpty()));
+        assertFalse(Files.exists(dir.resolve(LegacyImporter.V3_FILE)));
+        LegacyImporter.Result next = get(new LegacyImporter(storage, dir.toFile(),
+                legacyDb(true, rows, null), RESOLVER, quiet()).runIfNeeded());
+        assertEquals(2, next.imported(), "the SQL table is still present, but the YAML source was archived");
+        assertEquals(0, next.skipped(), "the pending SQL row must not be counted twice");
+        assertEquals(STEVE_ID, storage.peek(KNOWN.get("steve")).get().discordId());
+        assertEquals(ALEX_ID, storage.peek(KNOWN.get("alex")).get().discordId());
+        assertFalse(Files.exists(dir.resolve(LegacyImporter.V3_FILE_PENDING)));
+    }
+
     /** A link an admin made meanwhile wins over the pending entry (importLinks never overwrites). */
     @Test
     void aPendingEntryNeverOverwritesALinkMadeMeanwhile() throws Exception {
