@@ -79,7 +79,9 @@ class ApiMatrixCheck {
         problems.addAll(runtimeDisagreements);
         for (Map.Entry<String, Map<String, String>> e : pluginYml.entrySet()) {
             String parse = e.getValue().get("parsed");
-            if (!"yes".equals(parse) || !MAIN.equals(e.getValue().get("main"))) {
+            if (!"yes".equals(parse) || !MAIN.equals(e.getValue().get("main"))
+                    || !"Discord2FA".equals(e.getValue().get("name"))
+                    || !e.getValue().get("version").equals(System.getProperty("buildcheck.version"))) {
                 problems.add("plugin.yml on " + e.getKey() + ": " + e.getValue());
             }
         }
@@ -139,6 +141,7 @@ class ApiMatrixCheck {
                 r.put("parsed", "yes");
                 r.put("name", String.valueOf(pdf.getMethod("getName").invoke(d)));
                 r.put("main", String.valueOf(pdf.getMethod("getMain").invoke(d)));
+                r.put("version", String.valueOf(pdf.getMethod("getVersion").invoke(d)));
                 r.put("softdepend", String.valueOf(pdf.getMethod("getSoftDepend").invoke(d)));
                 Map<?, ?> commands = (Map<?, ?>) pdf.getMethod("getCommands").invoke(d);
                 StringBuilder c = new StringBuilder();

@@ -620,6 +620,7 @@ class MainCommandTest {
                 "codes", "[CCCCCCCCCC]"));
         expected.addAll(h.text(MessageKeys.BACKUP_FOOTER));
         assertEquals(expected, h.run(a, "backup", "Target"));
+        verify(h.auth).sendBackupCodesToDiscord(ID, "Target", Java8.listOf("CCCCCCCCCC"));
         // A5.2.2 (changed): the target is told that new codes exist, never the codes themselves
         assertEquals(h.text(MessageKeys.BACKUP_ADMIN_GENERATED), h.drain(t), "the target is not shown the admin's codes");
     }

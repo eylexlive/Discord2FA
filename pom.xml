@@ -6,12 +6,13 @@
 
     <groupId>io.github.eylexlive</groupId>
     <artifactId>Discord2FA</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0-rc.1</version>
     <name>Discord2FA</name>
     <description>Two-factor authentication for Minecraft servers with Discord.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.build.outputTimestamp>2026-12-29T00:00:00Z</project.build.outputTimestamp>
         <!-- Single source of the Java release: the compiler plugin reads this property (A1.2 retargets it to 8). -->
         <maven.compiler.release>8</maven.compiler.release>
         <shade.base>io.github.eylexlive.discord2fa.libs</shade.base>
@@ -242,6 +243,13 @@
                 <excludes>
                     <exclude>plugin.yml</exclude>
                 </excludes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <includes>
+                    <include>LICENSE</include>
+                </includes>
+                <targetPath>META-INF/discord2fa</targetPath>
             </resource>
         </resources>
 
@@ -607,6 +615,7 @@
                             <test>**/buildcheck/*Check, **/buildcheck/PluginClassesTest</test>
                             <reportNameSuffix>build-checks</reportNameSuffix>
                             <systemPropertyVariables>
+                                <buildcheck.version>${project.version}</buildcheck.version>
                                 <buildcheck.shadedJar>${project.build.directory}/${project.build.finalName}.jar</buildcheck.shadedJar>
                                 <buildcheck.matrixDir>${matrix.dir}</buildcheck.matrixDir>
                                 <buildcheck.outputDir>${project.build.directory}/build-checks</buildcheck.outputDir>

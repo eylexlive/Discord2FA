@@ -15,6 +15,7 @@ import java.util.TreeSet;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,6 +54,20 @@ class ShadedJarCheck {
             throw new IllegalStateException("cannot create " + dir);
         }
         return dir;
+    }
+
+    @Test
+    void distributionIncludesDefaultsAndLicense() throws IOException {
+        try (ZipFile zip = new ZipFile(shadedJar())) {
+            assertResource(zip, "config.yml", "src/main/resources/config.yml");
+            assertResource(zip, "META-INF/discord2fa/LICENSE", "LICENSE");
+        }
+    }
+
+    private static void assertResource(ZipFile zip, String path, String source) throws IOException {
+        ZipEntry entry = zip.getEntry(path);
+        assertTrue(entry != null, "missing packaged file " + path);
+        assertArrayEquals(Files.readAllBytes(new File(source).toPath()), ClassPool.read(zip, entry), path);
     }
 
     @Test

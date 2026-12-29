@@ -119,6 +119,15 @@ public final class UpdateCheck {
         if (aq != bq) {
             return aq ? -1 : 1;
         }
+        // A snapshot precedes the first release candidate. Compare numbered RCs numerically
+        // so that rc.10 is newer than rc.2, including when the published version has a v prefix.
+        if ("SNAPSHOT".equals(qa[1]) != "SNAPSHOT".equals(qb[1])) {
+            return "SNAPSHOT".equals(qa[1]) ? -1 : 1;
+        }
+        if (qa[1].matches("RC[.][0-9]+") && qb[1].matches("RC[.][0-9]+")) {
+            return new java.math.BigInteger(qa[1].substring(3)).compareTo(
+                    new java.math.BigInteger(qb[1].substring(3)));
+        }
         return qa[1].compareTo(qb[1]);
     }
 
